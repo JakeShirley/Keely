@@ -13,6 +13,7 @@ let package = Package(
         .library(name: "KeyboardCore", targets: ["KeyboardCore"]),
         .library(name: "TextEngine", targets: ["TextEngine"]),
         .library(name: "Theming", targets: ["Theming"]),
+        .library(name: "EmojiKit", targets: ["EmojiKit"]),
     ],
     targets: [
         .target(
@@ -26,9 +27,11 @@ let package = Package(
         // Mac build tool: compiles dictionary TSVs into the bundled .klx (Tools/dictgen).
         .executableTarget(name: "klx-compile", dependencies: ["TextEngine"]),
         .target(name: "Theming"),
+        .target(name: "EmojiKit", resources: [.copy("Resources/emoji_en.tsv")]),
         .testTarget(name: "TextEngineTests", dependencies: ["TextEngine"]),
         .testTarget(name: "KeyboardCoreTests", dependencies: ["KeyboardCore", "TextEngine"]),
         .testTarget(name: "ThemingTests", dependencies: ["Theming"]),
+        .testTarget(name: "EmojiKitTests", dependencies: ["EmojiKit"]),
     ],
     swiftLanguageModes: [.v5]
 )
