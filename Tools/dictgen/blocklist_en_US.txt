@@ -1,0 +1,34 @@
+# Words never offered as predictions or autocorrect targets when the
+# "Block offensive words" setting is on. They still type normally.
+# Hand-authored; extend as needed. One word per line.
+fuck
+fucking
+fucked
+fucker
+shit
+shitty
+bitch
+bitches
+asshole
+bastard
+cunt
+dick
+dickhead
+cock
+pussy
+slut
+whore
+twat
+wanker
+motherfucker
+nigger
+nigga
+faggot
+fag
+retard
+retarded
+spic
+chink
+kike
+dyke
+tranny
