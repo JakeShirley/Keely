@@ -107,6 +107,36 @@ targets:
         PRODUCT_NAME: KeyboardExtension
         CODE_SIGN_STYLE: Automatic
         APPLICATION_EXTENSION_API_ONLY: YES
+  KeyboardExtensionTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: KeyboardExtensionTests
+      # Compile the extension's UIKit sources into the test bundle so the real
+      # view controller can be exercised on the simulator.
+      - path: KeyboardExtension/Sources
+    dependencies:
+      - target: App
+      - package: KeyboardEngine
+        products: [KeyboardCore, TextEngine, Theming, EmojiKit, GifKit]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Keely.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Keely
+        BUNDLE_LOADER: $(TEST_HOST)
+  KeyboardUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: KeyboardUITests
+    dependencies:
+      - target: App
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: App
 schemes:
   Keely:
     build:
@@ -115,5 +145,15 @@ schemes:
         KeyboardExtension: all
     run:
       config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: true
+      targets:
+        # Engine package tests run on the host with `swift test` (see Makefile);
+        # SwiftPM resource bundles are not found by unhosted iOS test bundles.
+        - KeyboardExtensionTests
+        # Types on the real keyboard; skips unless the keyboard is enabled in the
+        # simulator (see docs/testing.md).
+        - KeyboardUITests
     archive:
       config: Release
