@@ -1,0 +1,10 @@
+#include "Branding.xcconfig"
+
+// API keys default to empty; put real values in the git-ignored
+// Config/Secrets.xcconfig (copy Secrets.example.xcconfig). Without a key the
+// GIF panel explains that GIF search is unavailable, and typing is unaffected.
+GIPHY_API_KEY =
+KLIPY_API_KEY =
+DEVELOPMENT_TEAM =
+
+#include? "Secrets.xcconfig"

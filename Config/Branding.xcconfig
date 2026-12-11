@@ -1,0 +1,6 @@
+// Product naming lives here so renaming is a small change (see README › Renaming).
+// Do not use "Gboard" or any Google marks (App Store Guideline 4.4.1 / trademark).
+PRODUCT_DISPLAY_NAME = Keely
+KEYBOARD_DISPLAY_NAME = Keely
+BUNDLE_ID_PREFIX = com.jakeshirley.keely
+APP_GROUP_ID = group.$(BUNDLE_ID_PREFIX)

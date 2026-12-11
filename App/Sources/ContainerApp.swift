@@ -1,0 +1,64 @@
+import KeyboardCore
+import SwiftUI
+import TextEngine
+import Theming
+
+@main
+struct ContainerApp: App {
+    @StateObject private var model = AppModel()
+
+    var body: some Scene {
+        WindowGroup {
+            Group {
+                if ProcessInfo.processInfo.arguments.contains("-focusTryIt") { TryItScreen() } else { HomeView() }
+            }
+                .environmentObject(model)
+                .tint(Color(red: 0x53 / 255, green: 0x83 / 255, blue: 0xEC / 255))
+        }
+    }
+}
+
+/// Single writer of everything the keyboard reads from the App Group.
+@MainActor
+final class AppModel: ObservableObject {
+    let settingsStore: SettingsStore?
+    let themeStore: ThemeStore?
+    @Published var settings: KeyboardSettings { didSet { settingsStore?.save(settings) } }
+    @Published var selection: ThemeSelection { didSet { themeStore?.selection = selection } }
+    @Published var customThemes: [KeyboardTheme] = []
+
+    var displayName: String { AppIdentity.displayName }
+    var isAppGroupAvailable: Bool { settingsStore != nil && AppIdentity.sharedContainerURL != nil }
+
+    init() {
+        let store = SettingsStore(appGroup: AppIdentity.appGroup)
+        settingsStore = store
+        themeStore = store.map { ThemeStore(defaults: $0.defaults, sharedContainer: AppIdentity.sharedContainerURL) }
+        settings = store?.load() ?? KeyboardSettings()
+        selection = themeStore?.selection ?? ThemeSelection()
+        customThemes = themeStore?.customThemes ?? []
+        // QA/UI tests: start the keyboard with an empty personal dictionary.
+        if ProcessInfo.processInfo.arguments.contains("-resetKeyboardData") { clearDictionary() }
+    }
+
+    var allThemes: [KeyboardTheme] { KeyboardTheme.builtIn + customThemes }
+
+    func theme(id: String) -> KeyboardTheme {
+        allThemes.first { $0.id == id } ?? .defaultLight
+    }
+
+    func clearDictionary() {
+        settingsStore?.requestDictionaryClear()
+    }
+
+    func saveCustom(_ theme: KeyboardTheme) {
+        themeStore?.upsert(theme)
+        customThemes = themeStore?.customThemes ?? []
+    }
+
+    func deleteCustom(_ theme: KeyboardTheme) {
+        themeStore?.delete(id: theme.id)
+        customThemes = themeStore?.customThemes ?? []
+        selection = themeStore?.selection ?? ThemeSelection()
+    }
+}
