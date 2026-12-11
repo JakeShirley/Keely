@@ -10,6 +10,7 @@ let package = Package(
     defaultLocalization: "en",
     platforms: [.iOS("26.0"), .macOS("15.0")],
     products: [
+        .library(name: "KeyboardCore", targets: ["KeyboardCore"]),
         .library(name: "TextEngine", targets: ["TextEngine"]),
     ],
     targets: [
@@ -20,9 +21,11 @@ let package = Package(
                 .copy("Resources/en_US.blocklist.txt"),
             ]
         ),
+        .target(name: "KeyboardCore", dependencies: ["TextEngine"]),
         // Mac build tool: compiles dictionary TSVs into the bundled .klx (Tools/dictgen).
         .executableTarget(name: "klx-compile", dependencies: ["TextEngine"]),
         .testTarget(name: "TextEngineTests", dependencies: ["TextEngine"]),
+        .testTarget(name: "KeyboardCoreTests", dependencies: ["KeyboardCore", "TextEngine"]),
     ],
     swiftLanguageModes: [.v5]
 )
