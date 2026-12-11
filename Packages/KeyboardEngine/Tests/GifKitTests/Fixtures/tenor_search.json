@@ -1,0 +1,13 @@
+{
+  "results": [
+    {
+      "id": "777",
+      "content_description": "Cat hug",
+      "media_formats": {
+        "tinygif": {"url": "https://static.example.com/777/tiny.gif", "dims": [220, 165], "size": 50000},
+        "gif": {"url": "https://static.example.com/777/full.gif", "dims": [498, 374], "size": 900000}
+      }
+    }
+  ],
+  "next": "CAgQ"
+}

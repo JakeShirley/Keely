@@ -1,0 +1,32 @@
+{
+  "data": [
+    {
+      "type": "gif",
+      "id": "abc123",
+      "title": "Happy Dance GIF",
+      "images": {
+        "fixed_width": {"url": "https://media.giphy.com/media/abc123/200w.gif", "width": "200", "height": "150", "size": "300000"},
+        "fixed_width_downsampled": {"url": "https://media.giphy.com/media/abc123/200w_d.gif", "width": "200", "height": "150", "size": "90000"},
+        "downsized": {"url": "https://media.giphy.com/media/abc123/giphy-downsized.gif", "width": "480", "height": "360", "size": "1500000"},
+        "original": {"url": "https://media.giphy.com/media/abc123/giphy.gif", "width": "480", "height": "360", "size": "4000000"}
+      },
+      "analytics": {"onsent": {"url": "https://giphy-analytics.giphy.com/v2/pingback_simple?analytics_response_payload=x&action_type=SENT"}}
+    },
+    {
+      "type": "gif",
+      "id": "nopreview",
+      "title": "Broken",
+      "images": {}
+    },
+    {
+      "type": "gif",
+      "id": "def456",
+      "title": "",
+      "images": {
+        "fixed_width": {"url": "https://media.giphy.com/media/def456/200w.gif", "width": "200", "height": "300"}
+      }
+    }
+  ],
+  "pagination": {"total_count": 120, "count": 3, "offset": 0},
+  "meta": {"status": 200, "msg": "OK", "response_id": "r"}
+}
