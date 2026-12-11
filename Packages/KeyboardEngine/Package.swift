@@ -12,6 +12,7 @@ let package = Package(
     products: [
         .library(name: "KeyboardCore", targets: ["KeyboardCore"]),
         .library(name: "TextEngine", targets: ["TextEngine"]),
+        .library(name: "Theming", targets: ["Theming"]),
     ],
     targets: [
         .target(
@@ -24,8 +25,10 @@ let package = Package(
         .target(name: "KeyboardCore", dependencies: ["TextEngine"]),
         // Mac build tool: compiles dictionary TSVs into the bundled .klx (Tools/dictgen).
         .executableTarget(name: "klx-compile", dependencies: ["TextEngine"]),
+        .target(name: "Theming"),
         .testTarget(name: "TextEngineTests", dependencies: ["TextEngine"]),
         .testTarget(name: "KeyboardCoreTests", dependencies: ["KeyboardCore", "TextEngine"]),
+        .testTarget(name: "ThemingTests", dependencies: ["Theming"]),
     ],
     swiftLanguageModes: [.v5]
 )
