@@ -32,7 +32,7 @@ make sim test-sim SIM=Keely-Duo SIM_TYPE="iPhone Duo"
   - Proxy trait mapping.
   - **Memory budget:** a cold start (dictionary compiled from scratch, then mapped) must add less than 40 MB (measured about 1.7 MB).
   - **Keystroke latency** (`KeystrokeLatencyTests`): touch-down to text-inserted time per key, with its mean, p95 and max printed. On an iPhone Duo a Release build averages about 0.7 ms (p95 2.5 ms); Debug builds are roughly 8× slower, so judge feel on Release builds.
-- **`KeyboardUITests`** types on the real keyboard extension in the app's "Try it" field:
+- **`KeyboardUITests`** types on the real keyboard extension in the app's "Try it out" screen:
   - Autocorrect, then backspace-undo.
   - Double-space period and predictions.
   - The numbers page.
@@ -53,7 +53,9 @@ xcrun simctl shutdown $SIM && xcrun simctl boot $SIM
 
 Launch arguments used by the tests (also handy for manual QA):
 
-- `-focusTryIt`: focus the "Try it" field on launch so the keyboard appears.
+- `-focusTryIt`: open straight into the "Try it out" screen with its field focused, so the keyboard appears.
+- `-showOnboarding`: always show the first-run setup guide.
+- `-skipOnboarding`: never show the setup guide automatically (it otherwise appears until setup is done or skipped, unless the keyboard is already enabled).
 - `-resetKeyboardData`: clear learned words and recents, using the same App Group path as "Clear my dictionary".
 
 Screenshots are attached to the result bundle (`xcrun xcresulttool export attachments --path <xcresult> --output-path <dir>`).

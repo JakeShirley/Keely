@@ -57,7 +57,7 @@ struct ThemesView: View {
                         binding.wrappedValue = theme.id
                     } label: {
                         VStack(spacing: 6) {
-                            ThemePreview(theme: theme, image: image(for: theme))
+                            ThemePreview(theme: theme, image: model.previewImage(for: theme))
                                 .frame(height: 96)
                                 .clipShape(RoundedRectangle(cornerRadius: 10))
                                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(binding.wrappedValue == theme.id ? Color.accentColor : .clear, lineWidth: 3))
@@ -69,11 +69,6 @@ struct ThemesView: View {
             }
             .padding(.horizontal)
         }
-    }
-
-    private func image(for theme: KeyboardTheme) -> UIImage? {
-        guard let url = model.themeStore?.imageURL(for: theme) else { return nil }
-        return UIImage(contentsOfFile: url.path)
     }
 
     /// Downsamples the photo here (in the app, not the keyboard) so the

@@ -2,182 +2,233 @@ import KeyboardCore
 import SwiftUI
 import Theming
 
+enum HomeRoute: Hashable {
+    case tryIt, themes, typing, layout, gestures, feedback, privacy, whatsNew, acknowledgements
+}
+
 struct HomeView: View {
     @EnvironmentObject var model: AppModel
-    @Environment(\.openURL) private var openURL
-    @State private var tryText = ""
-    @FocusState private var tryFocused: Bool
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("onboardingCompleted") private var onboardingCompleted = false
+    @State private var showOnboarding = false
+    @State private var path: [HomeRoute] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 Section {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Set up \(model.displayName)").font(.title2.bold())
-                        SetupStep(number: 1, text: "Open **Settings › General › Keyboard › Keyboards**.")
-                        SetupStep(number: 2, text: "Tap **Add New Keyboard…** and choose **\(model.displayName)**.")
-                        SetupStep(number: 3, text: "In any app, tap and hold \(Image(systemName: "globe")) and pick \(model.displayName).")
-                        Button {
-                            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                        } label: {
-                            Label("Open Settings", systemImage: "gear")
+                    statusRow
+                    NavigationLink(value: HomeRoute.tryIt) {
+                        IconLabel("Try it out", symbol: "square.and.pencil", color: .teal)
+                    }
+                    .accessibilityIdentifier("tryItOut")
+                }
+
+                if !model.isAppGroupAvailable {
+                    Section {
+                        IconLabel("Settings can't be shared", subtitle: Text("The App Group container is unavailable in this build. Check signing and the App Group entitlement."),
+                                  symbol: "exclamationmark.triangle.fill", color: .red)
+                    }
+                }
+
+                Section("Appearance") {
+                    let theme = model.activeTheme(for: colorScheme)
+                    Button { path.append(.themes) } label: {
+                        ThemePreview(theme: theme, image: model.previewImage(for: theme))
+                            .frame(height: 120)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
+                    .accessibilityLabel("Theme preview: \(theme.name)")
+                    NavigationLink(value: HomeRoute.themes) {
+                        LabeledContent { Text(theme.name) } label: {
+                            IconLabel("Themes", symbol: "paintpalette.fill", color: .purple)
                         }
-                        .buttonStyle(.borderedProminent)
                     }
-                    .padding(.vertical, 6)
+                    .accessibilityIdentifier("themes")
                 }
 
-                Section("Try it") {
-                    TextField("Type here to test the keyboard", text: $tryText, axis: .vertical)
-                        .lineLimit(3 ... 6)
-                        .focused($tryFocused)
-                        .accessibilityIdentifier("tryIt")
+                Section("Keyboard") {
+                    NavigationLink(value: HomeRoute.typing) { IconLabel("Typing", symbol: "textformat", color: .blue) }
+                    NavigationLink(value: HomeRoute.layout) { IconLabel("Layout", symbol: "keyboard", color: .indigo) }
+                    NavigationLink(value: HomeRoute.gestures) { IconLabel("Gestures", symbol: "hand.draw.fill", color: .orange) }
+                    NavigationLink(value: HomeRoute.feedback) { IconLabel("Sound & Haptics", symbol: "speaker.wave.2.fill", color: .pink) }
                 }
 
                 Section {
-                    NavigationLink { SettingsView() } label: { Label("Keyboard settings", systemImage: "keyboard") }
-                    NavigationLink { ThemesView() } label: { Label("Themes", systemImage: "paintpalette") }
-                    NavigationLink { FullAccessView() } label: { Label("Full Access", systemImage: "lock.open") }
-                    NavigationLink { PrivacyView() } label: { Label("Privacy", systemImage: "hand.raised") }
-                    NavigationLink { ChangelogView() } label: { Label("What's new", systemImage: "sparkles") }
-                    NavigationLink { AcknowledgementsView() } label: { Label("Acknowledgements", systemImage: "doc.text") }
+                    NavigationLink(value: HomeRoute.privacy) { IconLabel("Privacy & Full Access", symbol: "hand.raised.fill", color: .blue) }
+                    Button { showOnboarding = true } label: {
+                        HStack {
+                            IconLabel("Setup guide", symbol: "sparkles", color: .green)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    NavigationLink(value: HomeRoute.whatsNew) { IconLabel("What's new", symbol: "gift.fill", color: .indigo) }
+                    NavigationLink(value: HomeRoute.acknowledgements) { IconLabel("Acknowledgements", symbol: "doc.text.fill", color: .gray) }
+                } header: {
+                    Text("About")
                 } footer: {
-                    Text("Version \(AppVersion.display)")
-                }
-
-                Section {
-                    if !model.isAppGroupAvailable {
-                        Text("App Group container unavailable. Settings can't be shared with the keyboard in this build (check signing and the App Group entitlement).")
-                            .font(.footnote)
-                            .foregroundStyle(.red)
-                    }
+                    Text(versionText).frame(maxWidth: .infinity).padding(.top, 16)
                 }
             }
             .navigationTitle(model.displayName)
-            .scrollDismissesKeyboard(.immediately)
+            .navigationDestination(for: HomeRoute.self) { route in
+                switch route {
+                case .tryIt: TryItScreen()
+                case .themes: ThemesView()
+                case .typing: TypingSettingsView()
+                case .layout: LayoutSettingsView()
+                case .gestures: GesturesSettingsView()
+                case .feedback: FeedbackSettingsView()
+                case .privacy: PrivacyView()
+                case .whatsNew: ChangelogView()
+                case .acknowledgements: AcknowledgementsView()
+                }
+            }
+        }
+        .onAppear(perform: presentOnboardingIfNeeded)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { model.refreshKeyboardStatus() }
+        }
+        .fullScreenCover(isPresented: $showOnboarding) {
+            OnboardingView { tryIt in
+                onboardingCompleted = true
+                showOnboarding = false
+                if tryIt { path = [.tryIt] }
+            }
+            .environmentObject(model)
+        }
+    }
+
+    @ViewBuilder private var statusRow: some View {
+        if model.isKeyboardEnabled {
+            IconLabel("\(model.displayName) is ready", subtitle: Text("Tap and hold \(Image(systemName: "globe")) in any app to switch keyboards."),
+                      symbol: "checkmark", color: .green)
+                .padding(.vertical, 4)
+        } else {
+            Button { showOnboarding = true } label: {
+                HStack {
+                    IconLabel("Finish setting up", subtitle: Text("Add \(model.displayName) in Settings to start typing."),
+                              symbol: "exclamationmark", color: .orange)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
+                .padding(.vertical, 4)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("finishSetup")
+        }
+    }
+
+    private var versionText: String { "\(model.displayName) \(AppVersion.display)" }
+
+    private func presentOnboardingIfNeeded() {
+        if AppModel.launchArgument("-showOnboarding") {
+            showOnboarding = true
+        } else if model.isKeyboardEnabled {
+            onboardingCompleted = true
+        } else if !onboardingCompleted && !AppModel.launchArgument("-skipOnboarding") {
+            showOnboarding = true
         }
     }
 }
 
-/// Full-screen composer used by QA, UI tests and demo recordings
-/// (`-focusTryIt`): the typed text stays visible above the keyboard.
+/// Settings-style row label: a colored rounded-square icon, a title and an optional subtitle.
+struct IconLabel: View {
+    let title: String
+    var subtitle: Text?
+    let symbol: String
+    let color: Color
+
+    init(_ title: String, subtitle: Text? = nil, symbol: String, color: Color) {
+        self.title = title
+        self.subtitle = subtitle
+        self.symbol = symbol
+        self.color = color
+    }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(color.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(.primary)
+                if let subtitle {
+                    subtitle.font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+/// Composer for trying the keyboard. Also the root screen for QA, UI tests
+/// and demo recordings (`-focusTryIt`), so the typed text stays visible above the keyboard.
 struct TryItScreen: View {
+    @EnvironmentObject var model: AppModel
     @State private var text = ""
     @FocusState private var focused: Bool
 
+    private var tips: [String] {
+        var tips: [String] = []
+        if model.settings.spacebarCursor { tips.append("Drag the space bar to move the cursor") }
+        tips.append("Hold a letter for accents")
+        if model.settings.doubleSpacePeriod { tips.append("Double-tap space for a period") }
+        if model.settings.swipeToDelete { tips.append("Swipe left on ⌫ to delete words") }
+        return tips
+    }
+
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(tips, id: \.self) { tip in
+                        Text(tip)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(.fill.tertiary, in: Capsule())
+                    }
+                }
+                .padding(.horizontal)
+            }
+            .padding(.vertical, 8)
+
             TextEditor(text: $text)
                 .font(.title3)
                 .focused($focused)
                 .scrollContentBackground(.hidden)
-                .padding(.horizontal)
-                .accessibilityIdentifier("tryIt")
-                .navigationTitle("Try it")
-                .onAppear { focused = true }
-        }
-    }
-}
-
-private struct SetupStep: View {
-    let number: Int
-    let text: LocalizedStringKey
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("\(number)")
-                .font(.footnote.bold())
-                .frame(width: 22, height: 22)
-                .background(Circle().fill(.tint.opacity(0.2)))
-            Text(text)
-        }
-    }
-}
-
-struct SettingsView: View {
-    @EnvironmentObject var model: AppModel
-    @State private var confirmClear = false
-    @State private var cleared = false
-
-    var body: some View {
-        Form {
-            Section("Typing") {
-                Toggle("Auto-correction", isOn: $model.settings.autocorrect)
-                Toggle("Auto-capitalization", isOn: $model.settings.autoCapitalization)
-                Toggle("Show suggestion strip", isOn: $model.settings.showSuggestions)
-                Toggle("Emoji suggestions", isOn: $model.settings.emojiSuggestions)
-                Toggle("Block offensive words", isOn: $model.settings.blockOffensiveWords)
-                Toggle("Double-space types a period", isOn: $model.settings.doubleSpacePeriod)
-                Toggle("Enable caps lock", isOn: $model.settings.capsLock)
-            }
-            Section("Layout") {
-                Toggle("Number row", isOn: $model.settings.numberRow)
-                Toggle("Character preview on key press", isOn: $model.settings.characterPreview)
-                VStack(alignment: .leading) {
-                    Text("Long-press delay: \(Int(model.settings.longPressDelay * 1000)) ms")
-                    Slider(value: $model.settings.longPressDelay, in: 0.2 ... 0.6, step: 0.05)
+                .padding(.horizontal, 12)
+                .overlay(alignment: .topLeading) {
+                    if text.isEmpty {
+                        Text("Start typing…")
+                            .font(.title3)
+                            .foregroundStyle(.tertiary)
+                            .padding(.horizontal, 17)
+                            .padding(.vertical, 8)
+                            .allowsHitTesting(false)
+                    }
                 }
-            }
-            Section("Gestures") {
-                Toggle("Spacebar moves the cursor", isOn: $model.settings.spacebarCursor)
-                Toggle("Swipe left on backspace deletes words", isOn: $model.settings.swipeToDelete)
-            }
-            Section {
-                Toggle("Sound on key press", isOn: $model.settings.keySound)
-                Toggle("Haptic feedback on key press", isOn: $model.settings.haptics)
-            } header: {
-                Text("Feedback")
-            } footer: {
-                Text("Haptics may need Full Access on some iOS versions. Key sounds follow the ring/silent switch.")
-            }
-            Section {
-                Button("Clear my dictionary", role: .destructive) { confirmClear = true }
-                if cleared { Text("Your learned words will be cleared the next time the keyboard opens.").font(.footnote) }
-            } footer: {
-                Text("Words the keyboard learns stay on this device.")
+                .accessibilityIdentifier("tryIt")
+        }
+        .navigationTitle("Try it out")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !text.isEmpty {
+                Button("Clear") { text = "" }
             }
         }
-        .navigationTitle("Keyboard settings")
-        .confirmationDialog("Clear all learned words, recent emoji and recent GIFs?", isPresented: $confirmClear, titleVisibility: .visible) {
-            Button("Clear", role: .destructive) {
-                model.clearDictionary()
-                cleared = true
-            }
-        }
-    }
-}
-
-struct FullAccessView: View {
-    var body: some View {
-        List {
-            Section {
-                Text("Typing, autocorrect, predictions, emoji, emoticons, themes and settings all work **without** Full Access.")
-            }
-            Section("What Full Access enables") {
-                Label("Searching GIFs (needs network)", systemImage: "network")
-                Label("Copying a GIF so you can paste it (needs the pasteboard)", systemImage: "doc.on.clipboard")
-                Label("Haptic feedback on some iOS versions", systemImage: "iphone.radiowaves.left.and.right")
-            }
-            Section("What it is never used for") {
-                Label("Sending what you type anywhere", systemImage: "xmark.shield")
-                Label("Analytics or advertising", systemImage: "xmark.shield")
-            }
-            Section("Turn it on") {
-                Text("Settings › General › Keyboard › Keyboards › \(AppIdentity.displayName) › Allow Full Access")
-            }
-        }
-        .navigationTitle("Full Access")
-    }
-}
-
-struct PrivacyView: View {
-    var body: some View {
-        List {
-            Text("Everything you type is processed on your device. The keyboard learns new words into a dictionary stored only in the keyboard's own container, and you can clear it at any time in Keyboard settings.")
-            Text("The keyboard makes network requests only when you open the GIF panel, and only with Full Access turned on. Those requests contain your GIF search terms and go to the GIF provider (GIPHY). No typed text is ever sent.")
-            Text("There is no analytics, no advertising SDK and no account.")
-        }
-        .navigationTitle("Privacy")
+        .onAppear { focused = true }
     }
 }
 
@@ -190,6 +241,7 @@ struct AcknowledgementsView: View {
                 .textSelection(.enabled)
         }
         .navigationTitle("Acknowledgements")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     static var text: String {

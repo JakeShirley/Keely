@@ -48,7 +48,7 @@ open Keely.xcodeproj
 2. Run the **Keely** scheme.
 3. Enable the keyboard in Settings › General › Keyboard › Keyboards.
 
-The app's home screen has a "Try it" field.
+On first launch the app walks you through setup (reopen it from **Setup guide**). Use **Try it out** on the home screen to test the keyboard.
 
 ## Layout
 

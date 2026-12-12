@@ -168,9 +168,9 @@ final class DemoTourUITests: XCTestCase {
 
         // 10. Themes from the container app.
         app.terminate()
-        app.launchArguments = []
+        app.launchArguments = ["-skipOnboarding"]
         app.launch()
-        app.buttons["Themes"].tap()
+        app.buttons["themes"].tap()
         pause(1)
         let separate = app.switches.firstMatch
         if (separate.value as? String) == "1" {
@@ -181,15 +181,16 @@ final class DemoTourUITests: XCTestCase {
         for theme in ["Ocean", "Rose", "Glass Dark"] {
             app.buttons[theme].firstMatch.tap()
             app.navigationBars.buttons.element(boundBy: 0).tap()
+            app.buttons["tryItOut"].tap()
             let field = app.descendants(matching: .any)["tryIt"]
-            field.tap()
+            _ = field.waitForExistence(timeout: 3)
             pause(1.5)
             shot("17-theme-\(theme.lowercased().replacingOccurrences(of: " ", with: "-"))")
             type("hi")
             pause(1)
-            app.swipeDown() // dismiss by scrolling (scrollDismissesKeyboard)
+            app.navigationBars.buttons.element(boundBy: 0).tap()
             pause(0.5)
-            app.buttons["Themes"].tap()
+            app.buttons["themes"].tap()
             pause(0.8)
         }
 
