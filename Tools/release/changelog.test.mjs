@@ -61,3 +61,50 @@ test("prefers the GitHub Actions repository over the origin remote", (t) => {
   git("remote", "set-url", "origin", "https://github.com/Owner/Other.git");
   assert.equal(repositoryURL(cwd, {}), "https://github.com/Owner/Other");
 });
+
+test("keeps every paragraph of a breaking-change note, up to an issue reference", (t) => {
+  const { git, commit } = repo(t);
+  commit("chore: initialize repository");
+  git("tag", "0.0.1");
+  commit(
+    "feat(app): sync settings with iCloud\n\n" +
+      "BREAKING CHANGE: settings move to iCloud\nand local settings are reset.\n\n" +
+      "Before updating, export your settings from Keyboard settings.\n\n" +
+      "Closes #12",
+  );
+  git("tag", "1.0.0");
+
+  const [release] = buildChangelog(git("rev-parse", "--show-toplevel").trim(), env).releases;
+
+  assert.deepEqual(release.sections[0], {
+    title: "Breaking Changes",
+    entries: [{
+      scope: "app",
+      subject: "settings move to iCloud and local settings are reset.\n\nBefore updating, export your settings from Keyboard settings.",
+      commit: release.sections[0].entries[0].commit,
+    }],
+  });
+});
+
+test("leaves out commits reverted in the same release, with all of their entries", (t) => {
+  const { git, commit } = repo(t);
+  const head = () => git("rev-parse", "HEAD").trim();
+  commit("chore: initialize repository");
+  git("tag", "0.0.1");
+  commit("feat(gif): add stickers");
+  const shipped = head();
+  git("tag", "0.1.0");
+  commit("feat(keyboard): add handwriting\n\nfix(keyboard): keep strokes smooth");
+  const reverted = head();
+  commit("fix(emoji): find flags");
+  commit(`Revert "feat(keyboard): add handwriting"\n\nThis reverts commit ${reverted}.`);
+  commit(`Revert "feat(gif): add stickers"\n\nThis reverts commit ${shipped}.`);
+  git("tag", "0.2.0");
+
+  const [release] = summary(buildChangelog(git("rev-parse", "--show-toplevel").trim(), env));
+
+  assert.deepEqual(release, ["0.2.0", [
+    ["Bug Fixes", ["emoji: find flags"]],
+    ["Reverts", ["feat(gif): add stickers"]],
+  ]]);
+});
