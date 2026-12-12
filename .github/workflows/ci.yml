@@ -5,7 +5,14 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      testflight:
+        description: Upload this commit to TestFlight without cutting a release
+        type: boolean
+        default: false
 
+# Only superseded PR runs are cancelled: runs on main queue, so a release or
+# TestFlight upload is never interrupted.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -106,3 +113,58 @@ jobs:
           name: unit-tests-xcresult
           path: ${{ runner.temp }}/UnitTests.xcresult
           if-no-files-found: ignore
+
+  # Pushes to main that pass build & test go on to semantic-release, which
+  # tags `X.Y.Z` and creates the GitHub release when the commits call for one.
+  # Nothing is committed back to main: the TestFlight build stamps the version
+  # and the in-app changelog from the tag (Tools/release/stamp-build.sh).
+  # If main moved on since this run started, semantic-release skips and the
+  # newer commit's run releases instead.
+  release:
+    name: semantic-release
+    needs: build-and-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      published: ${{ steps.semantic-release.outputs.published }}
+      version: ${{ steps.semantic-release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci --no-fund --no-audit
+
+      - id: semantic-release
+        run: npx semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Each release goes to TestFlight with its GitHub release notes as What to
+  # Test. Build numbers come from this workflow's run number, so every upload
+  # has a unique, increasing CFBundleVersion. A failed upload (for example
+  # missing App Store Connect secrets) fails this job only; the release itself
+  # is already published.
+  testflight:
+    name: TestFlight
+    needs: [build-and-test, release]
+    if: >-
+      always() &&
+      needs.build-and-test.result == 'success' &&
+      (needs.release.outputs.published == 'true' ||
+       (github.event_name == 'workflow_dispatch' && inputs.testflight))
+    uses: ./.github/workflows/testflight.yml
+    with:
+      build-number: ${{ github.run_number }}
+      ref: ${{ needs.release.outputs.published == 'true' && format('refs/tags/{0}', needs.release.outputs.version) || github.sha }}
+      marketing-version: ${{ needs.release.outputs.version }}
+    secrets: inherit
