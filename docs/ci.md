@@ -58,7 +58,7 @@ job fails on its first step, naming each missing secret.
 | `ASC_ISSUER_ID` | TestFlight | The issuer ID shown above the key list. |
 | `ASC_KEY_P8_BASE64` | TestFlight | The downloaded key, base64-encoded: `base64 -i AuthKey_<KEYID>.p8 \| pbcopy`. |
 | `GIPHY_API_KEY` | TestFlight | GIPHY production key (written into the build's `Config/Secrets.xcconfig`). Use a fresh key, not one that has been shared in chat. |
-| `RELEASE_PLEASE_TOKEN` | Release (optional) | Fine-grained PAT with Contents + Pull requests read/write on this repo. Without it, release PRs are opened with `GITHUB_TOKEN` and don't trigger CI on their own. |
+| `RELEASE_PLEASE_TOKEN` | Release (optional) | Fine-grained PAT with Contents + Pull requests read/write on this repo. Without it, release PRs are opened with `GITHUB_TOKEN`, and their CI runs wait as "Action required" until you approve them in the PR's Checks tab. |
 
 The API key needs the **Admin** role (or App Manager with access to cloud-managed
 distribution certificates) so `-allowProvisioningUpdates` can create the
@@ -73,6 +73,13 @@ extension and the App Group. Team ID `NV688MDJ78` is set in `testflight.yml`.
 3. Settings › Actions › General: allow GitHub Actions to create pull requests
    (needed by release-please; already enabled for this repo).
 4. Run **Release** manually (`testflight: true`) to check signing before merging the first release PR.
+
+## Branch protection
+
+Not enabled: branch protection and rulesets on private repositories need
+GitHub Pro (the API returns 403 on the Free plan). After upgrading or making
+the repo public, require the **Build & test** and **Commit messages** checks on
+`main`.
 
 ## Cost
 
