@@ -20,7 +20,9 @@ const SECTIONS = [
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
 const HEADER = /^(\w+)(?:\(([^)]*)\))?(!)?: (.+)$/;
 const GITHUB_REVERT = /^Revert "(.+)"$/;
-const BREAKING_NOTE = /^BREAKING[ -]CHANGE:[ \t]*(.*)$/;
+// conventional-commits-parser's note regex for the BREAKING CHANGE keywords:
+// optional leading `*`, `|` or whitespace, any case, `:` or whitespace after.
+const BREAKING_NOTE = /^[\s|*]*(?:BREAKING CHANGE|BREAKING-CHANGE)[:\s]+(.*)/i;
 // A line with an issue reference (`Closes #12`, `Refs: #12`, `Owner/Repo#12`,
 // `gh-12`) ends a breaking-change note. Same rules and regexes as
 // conventional-commits-parser with the GitHub options semantic-release passes

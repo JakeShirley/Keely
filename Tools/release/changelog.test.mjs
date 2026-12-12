@@ -116,5 +116,9 @@ test("ends a breaking-change note at any issue reference, but not at a URL", () 
     assert.deepEqual(breakingNotes(body(reference)), ["settings are reset.\n\nExport them first."], reference);
   }
   assert.deepEqual(breakingNotes("BREAKING CHANGE: read https://example.com/docs#12 first"), ["read https://example.com/docs#12 first"]);
+  assert.deepEqual(
+    breakingNotes("BREAKING CHANGE: settings are reset.\n* BREAKING CHANGE: rebuild the dictionary.\n  breaking-change: export themes\n| Breaking Change re-pair devices"),
+    ["settings are reset.", "rebuild the dictionary.", "export themes", "re-pair devices"],
+  );
   assert.deepEqual(breakingNotes("BREAKING CHANGE: settings are reset.\r\n\r\nExport them first.\r\n\r\nCloses #12"), ["settings are reset.\n\nExport them first."]);
 });
