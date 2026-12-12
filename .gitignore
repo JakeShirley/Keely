@@ -69,3 +69,6 @@ DerivedData/
 Config/Secrets.xcconfig
 # Reference screenshots contain private conversations; keep them local.
 docs/reference/*.PNG
+
+# Release tooling (npm)
+node_modules/

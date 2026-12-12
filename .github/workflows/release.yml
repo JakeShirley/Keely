@@ -1,7 +1,10 @@
 name: Release
 
 on:
-  push:
+  # Release only commits that passed CI on main.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
@@ -13,40 +16,62 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  release-please:
-    name: Release Please
-    if: github.event_name == 'push'
+  release:
+    name: semantic-release
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      pull-requests: write
       issues: write
+      pull-requests: write
     outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
+      published: ${{ steps.semantic-release.outputs.published }}
+      version: ${{ steps.semantic-release.outputs.version }}
     steps:
-      - id: release
-        uses: googleapis/release-please-action@v5
+      - uses: actions/checkout@v7
         with:
-          # A PAT (optional) lets the release PR trigger CI; GITHUB_TOKEN-created
-          # PRs don't run workflows.
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
 
-  # Releases created with GITHUB_TOKEN don't trigger other workflows, so the
-  # upload is a reusable workflow called from here. Build numbers come from this
-  # workflow's run number, so every TestFlight build has a unique, increasing
-  # CFBundleVersion.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci --no-fund --no-audit
+
+      # Tags this commit `X.Y.Z`, commits CHANGELOG.md and MARKETING_VERSION
+      # (`chore(release): X.Y.Z [skip ci]`) and creates the GitHub release.
+      # If main moved on since CI started, semantic-release skips this run and
+      # the newer commit's CI run releases instead.
+      - id: semantic-release
+        run: npx semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Releases and tags created with GITHUB_TOKEN don't trigger other workflows,
+  # so the upload runs here. Build numbers come from this workflow's run number,
+  # so every TestFlight build has a unique, increasing CFBundleVersion.
+  # A failed upload (for example missing App Store Connect secrets) fails this
+  # job only; the release itself is already published.
   testflight:
     name: TestFlight
-    needs: release-please
+    needs: release
     if: >-
       always() &&
-      (needs.release-please.outputs.release_created == 'true' ||
+      (needs.release.outputs.published == 'true' ||
        (github.event_name == 'workflow_dispatch' && inputs.testflight))
     uses: ./.github/workflows/testflight.yml
     with:
       build-number: ${{ github.run_number }}
+      ref: ${{ needs.release.outputs.published == 'true' && format('refs/tags/{0}', needs.release.outputs.version) || github.sha }}
+      marketing-version: ${{ needs.release.outputs.version }}
     secrets: inherit
