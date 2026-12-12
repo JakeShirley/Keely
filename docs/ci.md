@@ -6,9 +6,9 @@ All workflows live in `.github/workflows/`.
 |---|---|---|
 | **CI** (`ci.yml`) | pull requests, pushes to `main`, manual | `swift test` for `Packages/KeyboardEngine`, XcodeGen generate + scheme check, `build-for-testing`, then the hosted unit tests (`KeyboardExtensionTests`) on an iPhone 17 / iOS 27.2 simulator. Caches the SwiftPM build and the DerivedData module cache. |
 | **Conventional Commits** (`conventional-commits.yml`) | pull requests, pushes to `main` | Lints the PR title (`amannn/action-semantic-pull-request`) and every commit subject (`Tools/ci/lint-commits.sh`). |
-| **Release** (`release.yml`) | pushes to `main`, manual | [release-please](https://github.com/googleapis/release-please) keeps a release PR open that updates `CHANGELOG.md` and `MARKETING_VERSION` in `project.yml`. Merging it tags `vX.Y.Z`, creates the GitHub release and uploads that build to TestFlight. Running the workflow manually uploads the current `main` to TestFlight without cutting a release. |
+| **Release** (`release.yml`) | CI succeeding on a push to `main`, manual | [semantic-release](https://semantic-release.gitbook.io/) (`.releaserc.json`) works out the next version from the commits since the last tag. If there is one, it updates `CHANGELOG.md` and `MARKETING_VERSION` in `project.yml`, commits them as `chore(release): X.Y.Z [skip ci]`, tags `X.Y.Z` (no `v`), creates the GitHub release, and then uploads that tag to TestFlight. Running the workflow manually uploads the current `main` to TestFlight without cutting a release. |
 | **TestFlight upload** (`testflight.yml`) | called by Release | Archives the Release configuration with cloud signing (`-allowProvisioningUpdates` + App Store Connect API key), exports with `Config/ExportOptions.plist` (`destination: upload`, so the export uploads to App Store Connect), and keeps the dSYMs as an artifact. |
-| **Dependabot** (`.github/dependabot.yml`) | weekly | Grouped GitHub Actions updates, committed as `ci(deps): …`. |
+| **Dependabot** (`.github/dependabot.yml`) | weekly | Grouped GitHub Actions updates (`ci(deps): …`) and release-tooling npm updates (`build(deps): …`). |
 
 UI tests (`KeyboardUITests`) aren't run in CI: they need the keyboard enabled in
 the simulator and take several minutes. Run them locally with `make sim test-sim`.
@@ -23,12 +23,23 @@ the pinned release (`XCODEGEN_VERSION`, matching the version used locally) with
 `Tools/ci/install-xcodegen.sh`. To move to a newer Xcode, update
 `XCODE_VERSION` (and the simulator OS in `ci.yml`) in both workflows.
 
+## Release tooling
+
+semantic-release runs on Node 24 with the exact versions in `package.json` /
+`package-lock.json` (`npm ci`). It's pinned to the 25.x line because 26.x needs
+Node 26 and beta plugins. Preview the next release locally with
+`npm ci && GITHUB_TOKEN=$(gh auth token) npx semantic-release --dry-run --no-ci`
+from a checkout of `main`.
+
 ## Versions
 
 - **Marketing version** (`CFBundleShortVersionString`): `MARKETING_VERSION` in
-  `project.yml`, bumped by release-please from the commit types since the last
-  release (`feat` → minor, `fix`/`perf` → patch, `!`/`BREAKING CHANGE` → major).
-  The first release is `1.0.0` (`initial-version` in `release-please-config.json`).
+  `project.yml`, set by semantic-release from the commit types since the last
+  tag. While the version is below 1.0: `feat` → minor and `fix`/`perf` → patch;
+  a breaking change (`!` or `BREAKING CHANGE`) would make 1.0.0. Tags have no `v`
+  prefix. The baseline tag `0.0.1` sits on the root commit, so the first release
+  is `0.1.0`. To ship 1.0.0, land a commit whose footer says `BREAKING CHANGE: …`, or
+  push a `1.0.0` tag by hand.
 - **Build number** (`CFBundleVersion`): the Release workflow's run number, passed
   to `xcodebuild` as `CURRENT_PROJECT_VERSION`. Every upload goes through that one
   workflow, so build numbers always increase.
@@ -41,9 +52,12 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 - Types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `style`, `revert`.
 - Scopes in use: `engine`, `core`, `dictionary`, `keyboard`, `emoji`, `gif`, `theming`, `app`, `deps`.
 - Only `feat`, `fix`, `perf` and `revert` appear in the changelog.
+- Release commits (`chore(release): X.Y.Z [skip ci]`) are made by CI; don't write them by hand.
 - Squash-merge PRs: the PR title becomes the commit subject, so it's linted too.
-- A commit can add several changelog entries by listing extra
-  conventional messages at the bottom of its body (see release-please's README).
+- A commit can add several changelog entries by ending its body with extra
+  Conventional Commit headers, one per paragraph
+  (`Tools/release/conventional-commits.mjs` splits them before semantic-release
+  analyzes and writes notes).
 
 Check a branch locally with `Tools/ci/lint-commits.sh origin/main..HEAD`.
 
@@ -58,7 +72,10 @@ job fails on its first step, naming each missing secret.
 | `ASC_ISSUER_ID` | TestFlight | The issuer ID shown above the key list. |
 | `ASC_KEY_P8_BASE64` | TestFlight | The downloaded key, base64-encoded: `base64 -i AuthKey_<KEYID>.p8 \| pbcopy`. |
 | `GIPHY_API_KEY` | TestFlight | GIPHY production key (written into the build's `Config/Secrets.xcconfig`). Use a fresh key, not one that has been shared in chat. |
-| `RELEASE_PLEASE_TOKEN` | Release (optional) | Fine-grained PAT with Contents + Pull requests read/write on this repo. Without it, release PRs are opened with `GITHUB_TOKEN`, and their CI runs wait as "Action required" until you approve them in the PR's Checks tab. |
+
+Releases themselves need no extra secrets; semantic-release uses the workflow's
+`GITHUB_TOKEN`. If the App Store Connect secrets are missing, only the TestFlight
+job fails; the tag, changelog and GitHub release are already published.
 
 The API key needs the **Admin** role (or App Manager with access to cloud-managed
 distribution certificates) so `-allowProvisioningUpdates` can create the
@@ -70,9 +87,7 @@ extension and the App Group. Team ID `NV688MDJ78` is set in `testflight.yml`.
 1. Create the app record in App Store Connect with bundle ID `com.jakeshirley.keely`.
    The extension (`com.jakeshirley.keely.keyboard`) ships inside it.
 2. Add the secrets above.
-3. Settings › Actions › General: allow GitHub Actions to create pull requests
-   (needed by release-please; already enabled for this repo).
-4. Run **Release** manually (`testflight: true`) to check signing before merging the first release PR.
+3. Run **Release** manually (`testflight: true`) to check signing; after that, every release uploads automatically.
 
 ## Branch protection
 
