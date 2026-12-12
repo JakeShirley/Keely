@@ -67,6 +67,9 @@ fastlane/test_output
 .swiftpm/
 DerivedData/
 Config/Secrets.xcconfig
+# Written before each build by Tools/release/stamp-build.sh.
+Config/Version.xcconfig
+App/Resources/Changelog.json
 # Reference screenshots contain private conversations; keep them local.
 docs/reference/*.PNG
 

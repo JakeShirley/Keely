@@ -81,8 +81,10 @@ Every PR and push to `main` runs the engine tests, builds the app and runs the
 hosted unit tests on a simulator (GitHub's `xcode-27` image, Xcode 27.2).
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/).
 After CI passes on `main`, semantic-release turns them into the next version tag
-(e.g. `0.1.0`), `CHANGELOG.md` and a GitHub release, and the release is
-uploaded to TestFlight. TestFlight uploads need these repository
+(e.g. `0.1.0`) and a GitHub release, and the release is uploaded to
+TestFlight. Nothing is committed back to `main`: builds take their version from
+the latest tag and bundle the release history for the app's **What's new**
+screen (`Tools/release/stamp-build.sh`). TestFlight uploads need these repository
 secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8_BASE64` and
 `GIPHY_API_KEY`. See [docs/ci.md](docs/ci.md).
 

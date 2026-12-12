@@ -8,3 +8,8 @@ KLIPY_API_KEY =
 DEVELOPMENT_TEAM =
 
 #include? "Secrets.xcconfig"
+
+// Overridden by the git-ignored Version.xcconfig that Tools/release/stamp-build.sh
+// writes from the latest release tag (`make project` runs it).
+MARKETING_VERSION = 0.0.0
+#include? "Version.xcconfig"

@@ -48,8 +48,9 @@ jobs:
 
       - run: npm ci --no-fund --no-audit
 
-      # Tags this commit `X.Y.Z`, commits CHANGELOG.md and MARKETING_VERSION
-      # (`chore(release): X.Y.Z [skip ci]`) and creates the GitHub release.
+      # Tags this commit `X.Y.Z` and creates the GitHub release. Nothing is
+      # committed back to main: the TestFlight build stamps the version and the
+      # in-app changelog from the tag (Tools/release/stamp-build.sh).
       # If main moved on since CI started, semantic-release skips this run and
       # the newer commit's CI run releases instead.
       - id: semantic-release
