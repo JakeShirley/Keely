@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: Upload the current main to TestFlight (without cutting a release)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    name: Release Please
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v5
+        with:
+          # A PAT (optional) lets the release PR trigger CI; GITHUB_TOKEN-created
+          # PRs don't run workflows.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # Releases created with GITHUB_TOKEN don't trigger other workflows, so the
+  # upload is a reusable workflow called from here. Build numbers come from this
+  # workflow's run number, so every TestFlight build has a unique, increasing
+  # CFBundleVersion.
+  testflight:
+    name: TestFlight
+    needs: release-please
+    if: >-
+      always() &&
+      (needs.release-please.outputs.release_created == 'true' ||
+       (github.event_name == 'workflow_dispatch' && inputs.testflight))
+    uses: ./.github/workflows/testflight.yml
+    with:
+      build-number: ${{ github.run_number }}
+    secrets: inherit
