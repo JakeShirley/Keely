@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # GitHub's macos-26 image tops out at Xcode 26.x; the project targets the
+  # iOS 27 toolchain, so jobs run on the `xcode-27` image and pin the exact
+  # Xcode with setup-xcode (see docs/ci.md).
+  XCODE_VERSION: "27.2"
+  XCODEGEN_VERSION: "2.46.0"
+  SIMULATOR: "platform=iOS Simulator,name=iPhone 17,OS=27.2"
+  DERIVED_DATA: .build/ci
+
+jobs:
+  build-and-test:
+    name: Build & test
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Select Xcode ${{ env.XCODE_VERSION }}
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: ${{ env.XCODE_VERSION }}
+
+      - name: Cache SwiftPM build
+        uses: actions/cache@v6
+        with:
+          path: Packages/KeyboardEngine/.build
+          key: spm-${{ runner.os }}-xcode${{ env.XCODE_VERSION }}-${{ hashFiles('Packages/KeyboardEngine/Package.swift', 'Packages/KeyboardEngine/Package.resolved') }}-${{ hashFiles('Packages/KeyboardEngine/Sources/**', 'Packages/KeyboardEngine/Tests/**') }}
+          restore-keys: |
+            spm-${{ runner.os }}-xcode${{ env.XCODE_VERSION }}-${{ hashFiles('Packages/KeyboardEngine/Package.swift', 'Packages/KeyboardEngine/Package.resolved') }}-
+
+      - name: Engine tests (swift test)
+        run: swift test --package-path Packages/KeyboardEngine
+
+      - name: Install XcodeGen ${{ env.XCODEGEN_VERSION }}
+        run: Tools/ci/install-xcodegen.sh "$XCODEGEN_VERSION"
+
+      - name: Generate and check the Xcode project
+        run: |
+          xcodegen generate --spec project.yml
+          xcodebuild -list -project Keely.xcodeproj | tee "$RUNNER_TEMP/list.txt"
+          grep -q "Keely" "$RUNNER_TEMP/list.txt" || { echo "::error::Scheme Keely missing from generated project"; exit 1; }
+
+      - name: Cache DerivedData
+        uses: actions/cache@v6
+        with:
+          # Module caches and resolved packages are what survive between runs;
+          # sources are rebuilt anyway because checkout resets mtimes.
+          path: |
+            ${{ env.DERIVED_DATA }}/ModuleCache.noindex
+            ${{ env.DERIVED_DATA }}/SourcePackages
+          key: deriveddata-${{ runner.os }}-xcode${{ env.XCODE_VERSION }}-${{ hashFiles('project.yml', 'Packages/KeyboardEngine/Package.swift') }}
+          restore-keys: |
+            deriveddata-${{ runner.os }}-xcode${{ env.XCODE_VERSION }}-
+
+      - name: Build for testing
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project Keely.xcodeproj -scheme Keely \
+            -destination "$SIMULATOR" \
+            -derivedDataPath "$DERIVED_DATA" \
+            CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            | xcbeautify --renderer github-actions
+
+      - name: Unit tests (simulator)
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project Keely.xcodeproj -scheme Keely \
+            -destination "$SIMULATOR" \
+            -derivedDataPath "$DERIVED_DATA" \
+            -only-testing:KeyboardExtensionTests \
+            -resultBundlePath "$RUNNER_TEMP/UnitTests.xcresult" \
+            | xcbeautify --renderer github-actions
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-tests-xcresult
+          path: ${{ runner.temp }}/UnitTests.xcresult
+          if-no-files-found: ignore
