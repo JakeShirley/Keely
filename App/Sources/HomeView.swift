@@ -11,6 +11,7 @@ struct HomeView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("onboardingCompleted") private var onboardingCompleted = false
+    @AppStorage(OnboardingView.pageKey) private var onboardingPage = 0
     @State private var showOnboarding = false
     @State private var path: [HomeRoute] = []
 
@@ -130,8 +131,10 @@ struct HomeView: View {
 
     private func presentOnboardingIfNeeded() {
         if AppModel.launchArgument("-showOnboarding") {
+            onboardingPage = 0
             showOnboarding = true
-        } else if model.isKeyboardEnabled {
+        } else if model.isKeyboardEnabled && onboardingPage == 0 {
+            // Set up before the guide was ever started (an existing user, or a reinstall).
             onboardingCompleted = true
         } else if !onboardingCompleted && !AppModel.launchArgument("-skipOnboarding") {
             showOnboarding = true

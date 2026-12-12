@@ -4,13 +4,17 @@ import Theming
 
 /// Paged first-run guide: welcome → add the keyboard → switch to it.
 /// Advances on its own when it notices the keyboard was enabled in Settings.
+/// The page is persisted because iOS often terminates the app while the user
+/// adds the keyboard in Settings; the guide then resumes where it left off.
 struct OnboardingView: View {
+    static let pageKey = "onboardingPage"
+
     @EnvironmentObject var model: AppModel
     @Environment(\.openURL) private var openURL
     @Environment(\.colorScheme) private var colorScheme
     /// Called with `true` when the user chose to try the keyboard.
     let onFinish: (_ tryIt: Bool) -> Void
-    @State private var page = 0
+    @AppStorage(OnboardingView.pageKey) private var page = 0
     private let pageCount = 3
 
     var body: some View {
@@ -48,9 +52,11 @@ struct OnboardingView: View {
             RadialGradient(colors: [Color.accentColor.opacity(0.28), .clear], center: .top, startRadius: 0, endRadius: 520)
                 .ignoresSafeArea()
         }
-        .onChange(of: model.isKeyboardEnabled) { _, enabled in
+        .onChange(of: model.isKeyboardEnabled, initial: true) { _, enabled in
             if enabled && page == 1 { page = 2 }
         }
+        // Reset once the cover is gone so the next visit starts at the welcome page.
+        .onDisappear { page = 0 }
     }
 
     // MARK: Buttons

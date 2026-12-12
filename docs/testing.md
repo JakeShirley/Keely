@@ -55,7 +55,7 @@ Launch arguments used by the tests (also handy for manual QA):
 
 - `-focusTryIt`: open straight into the "Try it out" screen with its field focused, so the keyboard appears.
 - `-showOnboarding`: always show the first-run setup guide.
-- `-skipOnboarding`: never show the setup guide automatically (it otherwise appears until setup is done or skipped, unless the keyboard is already enabled).
+- `-skipOnboarding`: never show the setup guide automatically (it otherwise appears until setup is done or skipped, unless the keyboard was already enabled before the guide was started; a guide interrupted by the app being terminated resumes on its saved page).
 - `-resetKeyboardData`: clear learned words and recents, using the same App Group path as "Clear my dictionary".
 
 Screenshots are attached to the result bundle (`xcrun xcresulttool export attachments --path <xcresult> --output-path <dir>`).
