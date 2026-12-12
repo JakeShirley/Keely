@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { buildChangelog, repositoryURL } from "./changelog.mjs";
+import { breakingNotes, buildChangelog, repositoryURL } from "./changelog.mjs";
 
 function repo(t) {
   const dir = mkdtempSync(join(tmpdir(), "keely-changelog-"));
@@ -60,4 +60,65 @@ test("prefers the GitHub Actions repository over the origin remote", (t) => {
   assert.equal(repositoryURL(cwd, { GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "a/b" }), "https://github.com/a/b");
   git("remote", "set-url", "origin", "https://github.com/Owner/Other.git");
   assert.equal(repositoryURL(cwd, {}), "https://github.com/Owner/Other");
+});
+
+test("keeps every paragraph of a breaking-change note, up to an issue reference", (t) => {
+  const { git, commit } = repo(t);
+  commit("chore: initialize repository");
+  git("tag", "0.0.1");
+  commit(
+    "feat(app): sync settings with iCloud\n\n" +
+      "BREAKING CHANGE: settings move to iCloud\nand local settings are reset.\n\n" +
+      "Before updating, export your settings from Keyboard settings.\n\n" +
+      "Closes #12",
+  );
+  git("tag", "1.0.0");
+
+  const [release] = buildChangelog(git("rev-parse", "--show-toplevel").trim(), env).releases;
+
+  assert.deepEqual(release.sections[0], {
+    title: "Breaking Changes",
+    entries: [{
+      scope: "app",
+      subject: "settings move to iCloud and local settings are reset.\n\nBefore updating, export your settings from Keyboard settings.",
+      commit: release.sections[0].entries[0].commit,
+    }],
+  });
+});
+
+test("leaves out commits reverted in the same release, with all of their entries", (t) => {
+  const { git, commit } = repo(t);
+  const head = () => git("rev-parse", "HEAD").trim();
+  commit("chore: initialize repository");
+  git("tag", "0.0.1");
+  commit("feat(gif): add stickers");
+  const shipped = head();
+  git("tag", "0.1.0");
+  commit("feat(keyboard): add handwriting\n\nfix(keyboard): keep strokes smooth");
+  const reverted = head();
+  commit("fix(emoji): find flags");
+  commit(`Revert "feat(keyboard): add handwriting"\n\nThis reverts commit ${reverted}.`);
+  commit(`Revert "feat(gif): add stickers"\n\nThis reverts commit ${shipped}.`);
+  git("tag", "0.2.0");
+
+  const [release] = summary(buildChangelog(git("rev-parse", "--show-toplevel").trim(), env));
+
+  assert.deepEqual(release, ["0.2.0", [
+    ["Bug Fixes", ["emoji: find flags"]],
+    ["Reverts", ["feat(gif): add stickers"]],
+  ]]);
+});
+
+test("ends a breaking-change note at any issue reference, but not at a URL", () => {
+  const body = (reference) => `BREAKING CHANGE: settings are reset.\n\nExport them first.\n\n${reference}\n\nCo-authored-by: A <a@example.com>`;
+  const references = ["Refs: #12", "#12", "Closes Owner/Repo#12", "See gh-12", "Fixes #12, #13", "See https://example.com/migration; Closes #12"];
+  for (const reference of references) {
+    assert.deepEqual(breakingNotes(body(reference)), ["settings are reset.\n\nExport them first."], reference);
+  }
+  assert.deepEqual(breakingNotes("BREAKING CHANGE: read https://example.com/docs#12 first"), ["read https://example.com/docs#12 first"]);
+  assert.deepEqual(
+    breakingNotes("BREAKING CHANGE: settings are reset.\n* BREAKING CHANGE: rebuild the dictionary.\n  breaking-change: export themes\n| Breaking Change re-pair devices"),
+    ["settings are reset.", "rebuild the dictionary.", "export themes", "re-pair devices"],
+  );
+  assert.deepEqual(breakingNotes("BREAKING CHANGE: settings are reset.\r\n\r\nExport them first.\r\n\r\nCloses #12"), ["settings are reset.\n\nExport them first."]);
 });

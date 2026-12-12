@@ -9,7 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expandCommits } from "./expand-commits.mjs";
+import { expandCommits, filterRevertedCommits } from "./expand-commits.mjs";
 
 const SECTIONS = [
   ["feat", "Features"],
@@ -20,7 +20,24 @@ const SECTIONS = [
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
 const HEADER = /^(\w+)(?:\(([^)]*)\))?(!)?: (.+)$/;
 const GITHUB_REVERT = /^Revert "(.+)"$/;
-const BREAKING_NOTE = /(?:^|\n)BREAKING[ -]CHANGE:[ \t]*([\s\S]*?)(?:\n\s*\n|$)/;
+// conventional-commits-parser's note regex for the BREAKING CHANGE keywords:
+// optional leading `*`, `|` or whitespace, any case, `:` or whitespace after.
+const BREAKING_NOTE = /^[\s|*]*(?:BREAKING CHANGE|BREAKING-CHANGE)[:\s]+(.*)/i;
+// A line with an issue reference (`Closes #12`, `Refs: #12`, `Owner/Repo#12`,
+// `gh-12`) ends a breaking-change note. Same rules and regexes as
+// conventional-commits-parser with the GitHub options semantic-release passes
+// it: a line with action keywords is split into action clauses and each clause
+// is checked on its own; a clause (or a line without actions) holding a URL
+// has no references.
+const ACTIONS = "close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved";
+const ACTION_CLAUSES = new RegExp(`(${ACTIONS})(?:\\s+(.*?))(?=(?:${ACTIONS})|$)`, "gi");
+const REFERENCE = /(?:.*?)??\s*([\w-\.\/]*?)??(#|gh-)([\w-]+)(?=\s|$|[,;)\]])/i;
+const URL_PATTERN = /\b(?:https?):\/\/(?:www\.)?([-a-zA-Z0-9@:%_+.~#?&//=])+\b/;
+
+function isReference(line) {
+  const clauses = line.match(ACTION_CLAUSES) ? [...line.matchAll(ACTION_CLAUSES)].map((m) => m[2] ?? "") : [line];
+  return clauses.some((clause) => !URL_PATTERN.test(clause) && REFERENCE.test(clause));
+}
 const FALLBACK_REPOSITORY = "https://github.com/JakeShirley/Keely";
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" });
@@ -57,6 +74,25 @@ function commitsIn(cwd, range) {
     });
 }
 
+/// `BREAKING CHANGE:` footers. A note runs across blank lines (migration steps)
+/// until the next note, a line with an issue reference or the end of the body; paragraphs
+/// are kept and the lines within each are joined.
+export function breakingNotes(body = "") {
+  const notes = [];
+  let note = null;
+  for (const line of body.split(/\r?\n/)) {
+    const start = line.match(BREAKING_NOTE);
+    if (start) notes.push((note = [start[1]]));
+    else if (note && isReference(line)) note = null;
+    else if (note) note.push(line);
+  }
+  return notes
+    .map((lines) =>
+      lines.join("\n").trim().split(/\n\s*\n/).map((p) => p.replace(/\s+/g, " ").trim()).join("\n\n"),
+    )
+    .filter(Boolean);
+}
+
 /// One changelog entry per (expanded) commit, or nothing for types that stay
 /// out of the release notes (docs, chore, ...).
 export function parseCommit(commit) {
@@ -66,8 +102,8 @@ export function parseCommit(commit) {
   const header = subject.match(HEADER);
   if (!header) return null;
   const [, type, scope, bang, text] = header;
-  const note = (commit.body ?? "").match(BREAKING_NOTE)?.[1].replace(/\s+/g, " ").trim();
-  const breaking = bang || note !== undefined ? note || text : null;
+  const notes = breakingNotes(commit.body);
+  const breaking = notes.length ? notes : bang ? [text] : [];
   return { type, scope: scope || null, subject: text, breaking, commit: commit.hash.slice(0, 7) };
 }
 
@@ -77,13 +113,8 @@ function sortEntries(entries) {
 
 function sectionsFor(entries) {
   const sections = [];
-  const breaking = entries.filter((e) => e.breaking);
-  if (breaking.length) {
-    sections.push({
-      title: "Breaking Changes",
-      entries: sortEntries(breaking.map(({ scope, breaking: subject, commit }) => ({ scope, subject, commit }))),
-    });
-  }
+  const breaking = entries.flatMap(({ scope, breaking, commit }) => breaking.map((subject) => ({ scope, subject, commit })));
+  if (breaking.length) sections.push({ title: "Breaking Changes", entries: sortEntries(breaking) });
   for (const [type, title] of SECTIONS) {
     const matching = entries.filter((e) => e.type === type).map(({ scope, subject, commit }) => ({ scope, subject, commit }));
     if (matching.length) sections.push({ title, entries: sortEntries(matching) });
@@ -96,7 +127,7 @@ export function buildChangelog(cwd = process.cwd(), env = process.env) {
   const tags = releaseTags(cwd);
   const releases = tags.map((tag, i) => {
     const range = i === 0 ? tag : `${tags[i - 1]}..${tag}`;
-    const entries = expandCommits(commitsIn(cwd, range)).map(parseCommit).filter(Boolean);
+    const entries = expandCommits(filterRevertedCommits(commitsIn(cwd, range))).map(parseCommit).filter(Boolean);
     return {
       version: tag,
       date: git(cwd, "log", "-1", "--format=%cs", tag).trim(),
