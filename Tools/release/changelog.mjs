@@ -78,7 +78,7 @@ function commitsIn(cwd, range) {
 export function breakingNotes(body = "") {
   const notes = [];
   let note = null;
-  for (const line of body.split("\n")) {
+  for (const line of body.split(/\r?\n/)) {
     const start = line.match(BREAKING_NOTE);
     if (start) notes.push((note = [start[1]]));
     else if (note && isReference(line)) note = null;
