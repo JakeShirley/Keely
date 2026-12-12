@@ -35,7 +35,7 @@ flowchart LR
 | `EmojiKit` | Emoji data, search, suggestions, skin tones, recents, emoticons | `EmojiStore`, `SkinTone`, `EmojiRecents`, `Emoticons` |
 | `GifKit` | GIF backend abstraction and cache | `GifProvider`, `GiphyProvider`, `TenorCompatibleProvider`, `GifDataCache`, `GifRecents` |
 | `KeyboardExtension` | UIKit view layer only; no typing logic | `KeyboardViewController`, `KeyboardView`, `KeyLayer`, `ToolbarView`, panels |
-| `App` | Settings writer, onboarding, themes | `AppModel`, `HomeView`, `SettingsView`, `ThemesView` |
+| `App` | Settings writer, onboarding, themes | `AppModel`, `HomeView`, `OnboardingView`, `TryItScreen`, `TypingSettingsView` (and the other settings pages), `ThemesView` |
 
 All typing behavior lives in `InputController`, which only sees the
 `TextDocument` protocol. It is unit tested end to end against
