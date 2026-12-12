@@ -77,9 +77,12 @@ final class AppModel: ObservableObject {
         allThemes.first { $0.id == id } ?? .defaultLight
     }
 
-    /// The theme the keyboard shows in the given appearance.
+    /// The theme the keyboard shows in the given appearance, with the same
+    /// per-appearance fallback as `ThemeStore.resolve(isDarkAppearance:)`.
     func activeTheme(for scheme: ColorScheme) -> KeyboardTheme {
-        theme(id: selection.followSystemAppearance && scheme == .dark ? selection.darkThemeID : selection.lightThemeID)
+        let dark = selection.followSystemAppearance && scheme == .dark
+        let id = dark ? selection.darkThemeID : selection.lightThemeID
+        return allThemes.first { $0.id == id } ?? (dark ? .defaultDark : .defaultLight)
     }
 
     func previewImage(for theme: KeyboardTheme) -> UIImage? {

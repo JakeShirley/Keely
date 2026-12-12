@@ -140,10 +140,21 @@ private struct OnboardingPage<Art: View>: View {
     let message: LocalizedStringKey
     @ViewBuilder let art: Art
 
+    // Scrolls when large Dynamic Type or a short screen makes the page taller than the pager.
     var body: some View {
+        GeometryReader { geo in
+            ScrollView {
+                content.frame(minHeight: geo.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            art
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Spacer(minLength: 16)
+            art.frame(maxWidth: .infinity)
+            Spacer(minLength: 24)
             if let badge {
                 Label {
                     Text(badge.text)
