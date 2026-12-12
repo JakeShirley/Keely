@@ -4,10 +4,10 @@ All workflows live in `.github/workflows/`.
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| **CI** (`ci.yml`) | pull requests, pushes to `main`, manual | `swift test` for `Packages/KeyboardEngine`, XcodeGen generate + scheme check, `build-for-testing`, then the hosted unit tests (`KeyboardExtensionTests`) on an iPhone 17 / iOS 27.2 simulator. Caches the SwiftPM build and the DerivedData module cache. |
+| **CI** (`ci.yml`) | pull requests, pushes to `main`, manual | `swift test` for `Packages/KeyboardEngine`, the release tooling tests (`npm test`), version/changelog stamping + XcodeGen generate + scheme check, `build-for-testing`, then the hosted unit tests (`KeyboardExtensionTests`) on an iPhone 17 / iOS 27.2 simulator. Caches the SwiftPM build and the DerivedData module cache. |
 | **Conventional Commits** (`conventional-commits.yml`) | pull requests, pushes to `main` | Lints the PR title (`amannn/action-semantic-pull-request`) and every commit subject (`Tools/ci/lint-commits.sh`). |
-| **Release** (`release.yml`) | CI succeeding on a push to `main`, manual | [semantic-release](https://semantic-release.gitbook.io/) (`.releaserc.json`) works out the next version from the commits since the last tag. If there is one, it updates `CHANGELOG.md` and `MARKETING_VERSION` in `project.yml`, commits them as `chore(release): X.Y.Z [skip ci]`, tags `X.Y.Z` (no `v`), creates the GitHub release, and then uploads that tag to TestFlight. Running the workflow manually uploads the current `main` to TestFlight without cutting a release. |
-| **TestFlight upload** (`testflight.yml`) | called by Release | Archives the Release configuration with cloud signing (`-allowProvisioningUpdates` + App Store Connect API key), exports with `Config/ExportOptions.plist` (`destination: upload`, so the export uploads to App Store Connect), and keeps the dSYMs as an artifact. |
+| **Release** (`release.yml`) | CI succeeding on a push to `main`, manual | [semantic-release](https://semantic-release.gitbook.io/) (`.releaserc.json`) works out the next version from the commits since the last tag. If there is one, it tags `X.Y.Z` (no `v`), creates the GitHub release, and then uploads that tag to TestFlight. It never commits to `main` (no `@semantic-release/git` or `@semantic-release/changelog`); the version and changelog are generated from the tags at build time (see [Versions](#versions) and [Release notes](#release-notes)). Running the workflow manually uploads the current `main` to TestFlight without cutting a release. |
+| **TestFlight upload** (`testflight.yml`) | called by Release | Stamps the version and the in-app changelog from the tag (`Tools/release/stamp-build.sh`, failing if the changelog doesn't start with the release), archives the Release configuration with cloud signing (`-allowProvisioningUpdates` + App Store Connect API key), exports with `Config/ExportOptions.plist` (`destination: upload`, so the export uploads to App Store Connect), and keeps the dSYMs as an artifact. |
 | **Dependabot** (`.github/dependabot.yml`) | weekly | Grouped GitHub Actions updates (`ci(deps): …`) and release-tooling npm updates (`build(deps): …`). |
 
 UI tests (`KeyboardUITests`) aren't run in CI: they need the keyboard enabled in
@@ -33,9 +33,13 @@ from a checkout of `main`.
 
 ## Versions
 
-- **Marketing version** (`CFBundleShortVersionString`): `MARKETING_VERSION` in
-  `project.yml`, set by semantic-release from the commit types since the last
-  tag. While the version is below 1.0: `feat` → minor and `fix`/`perf` → patch;
+- **Marketing version** (`CFBundleShortVersionString` of the app and the
+  keyboard): the release tag. semantic-release picks it from the commit types
+  since the last tag. `Tools/release/stamp-build.sh` writes it as
+  `MARKETING_VERSION` to the git-ignored `Config/Version.xcconfig` (the latest
+  `X.Y.Z` tag reachable from `HEAD`, or the version passed by the Release
+  workflow); `make project` and the workflows run it before `xcodegen generate`.
+  Without it (or without tags) builds say `0.0.0`. While the version is below 1.0: `feat` → minor and `fix`/`perf` → patch;
   a breaking change (`!` or `BREAKING CHANGE`) would make 1.0.0. Tags have no `v`
   prefix. The baseline tag `0.0.1` sits on the root commit, so the first release
   is `0.1.0`. To ship 1.0.0, land a commit whose footer says `BREAKING CHANGE: …`, or
@@ -43,6 +47,17 @@ from a checkout of `main`.
 - **Build number** (`CFBundleVersion`): the Release workflow's run number, passed
   to `xcodebuild` as `CURRENT_PROJECT_VERSION`. Every upload goes through that one
   workflow, so build numbers always increase.
+
+## Release notes
+
+The GitHub release notes are the published changelog; nothing is committed to
+`main`. The app bundles the same history for offline reading under
+**What's new** (with links to each GitHub release):
+`Tools/release/changelog.mjs` rebuilds it from the release tags and their
+commits (same grouping and `Tools/release/expand-commits.mjs` splitting as the
+release notes) into the git-ignored `App/Resources/Changelog.json`. It needs
+the tags, so CI checks out with `fetch-depth: 0`. Preview it with
+`node Tools/release/changelog.mjs`.
 
 ## Commit messages
 
@@ -52,12 +67,11 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 - Types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `style`, `revert`.
 - Scopes in use: `engine`, `core`, `dictionary`, `keyboard`, `emoji`, `gif`, `theming`, `app`, `deps`.
 - Only `feat`, `fix`, `perf` and `revert` appear in the changelog.
-- Release commits (`chore(release): X.Y.Z [skip ci]`) are made by CI; don't write them by hand.
 - Squash-merge PRs: the PR title becomes the commit subject, so it's linted too.
 - A commit can add several changelog entries by ending its body with extra
   Conventional Commit headers, one per paragraph
-  (`Tools/release/conventional-commits.mjs` splits them before semantic-release
-  analyzes and writes notes).
+  (`Tools/release/expand-commits.mjs` splits them for semantic-release and the
+  in-app changelog).
 
 Check a branch locally with `Tools/ci/lint-commits.sh origin/main..HEAD`.
 
@@ -75,7 +89,7 @@ job fails on its first step, naming each missing secret.
 
 Releases themselves need no extra secrets; semantic-release uses the workflow's
 `GITHUB_TOKEN`. If the App Store Connect secrets are missing, only the TestFlight
-job fails; the tag, changelog and GitHub release are already published.
+job fails; the tag and GitHub release are already published.
 
 The API key needs the **Admin** role (or App Manager with access to cloud-managed
 distribution certificates) so `-allowProvisioningUpdates` can create the

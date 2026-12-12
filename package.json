@@ -7,13 +7,12 @@
   },
   "scripts": {
     "release": "semantic-release",
-    "release:dry-run": "semantic-release --dry-run --no-ci"
+    "release:dry-run": "semantic-release --dry-run --no-ci",
+    "test": "node --test 'Tools/release/*.test.mjs'"
   },
   "devDependencies": {
-    "@semantic-release/changelog": "7.0.0",
     "@semantic-release/commit-analyzer": "13.0.1",
     "@semantic-release/exec": "7.1.0",
-    "@semantic-release/git": "11.0.1",
     "@semantic-release/github": "12.0.11",
     "@semantic-release/release-notes-generator": "14.1.1",
     "conventional-changelog-conventionalcommits": "9.3.1",

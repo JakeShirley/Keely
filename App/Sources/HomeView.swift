@@ -39,7 +39,10 @@ struct HomeView: View {
                     NavigationLink { ThemesView() } label: { Label("Themes", systemImage: "paintpalette") }
                     NavigationLink { FullAccessView() } label: { Label("Full Access", systemImage: "lock.open") }
                     NavigationLink { PrivacyView() } label: { Label("Privacy", systemImage: "hand.raised") }
+                    NavigationLink { ChangelogView() } label: { Label("What's new", systemImage: "sparkles") }
                     NavigationLink { AcknowledgementsView() } label: { Label("Acknowledgements", systemImage: "doc.text") }
+                } footer: {
+                    Text("Version \(AppVersion.display)")
                 }
 
                 Section {

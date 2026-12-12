@@ -5,7 +5,8 @@ DEST ?= platform=iOS Simulator,name=$(SIM)
 
 .PHONY: project build sim test test-engine test-sim demo data icon clean
 
-project:            ## Generate Keely.xcodeproj from project.yml
+project:            ## Stamp the version and changelog, then generate Keely.xcodeproj from project.yml
+	Tools/release/stamp-build.sh
 	xcodegen generate
 
 build: project      ## Build app + keyboard for the simulator
