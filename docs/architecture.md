@@ -1,0 +1,110 @@
+# Architecture
+
+```mermaid
+flowchart LR
+  subgraph App["Container app (SwiftUI)"]
+    Home[Onboarding / Try it] --> Settings
+    Settings --> AG[(App Group defaults + files)]
+    Themes[Themes + photo import] --> AG
+  end
+  subgraph Ext["Keyboard extension (UIKit / CALayer)"]
+    KVC[KeyboardViewController] --> KV[KeyboardView: keys, touches, popups]
+    KVC --> TB[ToolbarView]
+    KVC --> Panels[Emoji / GIF / Emoticon panels]
+    KVC --> IC[InputController]
+    IC --> Proxy[ProxyDocument -> textDocumentProxy]
+  end
+  AG -- read-only --> KVC
+  subgraph Engine["Packages/KeyboardEngine (Foundation only, host-testable)"]
+    Core[KeyboardCore: layouts, LayoutEngine, InputController, settings]
+    Text[TextEngine: Lexicon mmap, SuggestionEngine, PersonalDictionary, TextContext]
+    Th[Theming] 
+    Em[EmojiKit]
+    Gif[GifKit: GifProvider, Giphy, Tenor-compatible/Klipy]
+  end
+  IC --> Core --> Text
+```
+
+## Modules
+
+| Module | Responsibility | Key types |
+|---|---|---|
+| `TextEngine` | Dictionary format, autocorrect, predictions, learning, text context | `Lexicon`, `LexiconBuilder`, `LexiconStore`, `SuggestionEngine`, `PersonalDictionary`, `TextContext`, `TextDocument` |
+| `KeyboardCore` | Layouts, geometry, input state machine, settings | `EnglishUSLayout`, `LayoutEngine`, `LayoutMetrics`, `InputController`, `KeyboardSettings`, `SettingsStore`, `LanguageRegistry`, `MemoryProbe` |
+| `Theming` | Palettes, built-in, glass and photo themes, light/dark slots | `KeyboardPalette`, `KeyboardTheme`, `ThemeStore` |
+| `EmojiKit` | Emoji data, search, suggestions, skin tones, recents, emoticons | `EmojiStore`, `SkinTone`, `EmojiRecents`, `Emoticons` |
+| `GifKit` | GIF backend abstraction and cache | `GifProvider`, `GiphyProvider`, `TenorCompatibleProvider`, `GifDataCache`, `GifRecents` |
+| `KeyboardExtension` | UIKit view layer only; no typing logic | `KeyboardViewController`, `KeyboardView`, `KeyLayer`, `ToolbarView`, panels |
+| `App` | Settings writer, onboarding, themes | `AppModel`, `HomeView`, `SettingsView`, `ThemesView` |
+
+All typing behavior lives in `InputController`, which only sees the
+`TextDocument` protocol. It is unit tested end to end against
+`InMemoryTextDocument`, and the extension adapts the real proxy.
+
+## Typing pipeline
+
+1. **Touch down:** `KeyboardView` hit-tests a gap-free hit map, fires haptic/click feedback, shows the preview and arms the long-press timer.
+2. **Touch up**, or another finger landing (rollover), commits the key as `.action(.character(c), touchOffset)`. The touch offset from the key center, in key pitches, feeds the spatial model.
+3. `InputController.insertCharacter` inserts into the proxy, appends a `TypedKey` to the composing word, updates shift, and refreshes the suggestion strip.
+4. **On a delimiter** (space, punctuation or return), `commitWord` asks `SuggestionEngine` for an autocorrection. If there is one, it replaces the word and remembers `(original, corrected, delimiter)`, so an immediate backspace restores the original and learns it.
+5. **`SuggestionEngine`** runs a weighted Damerau-Levenshtein search over the lexicon's implicit trie:
+   - Substitution cost is the squared distance from the touch point to the candidate key's center.
+   - Repeated letters, transpositions and apostrophes are cheap.
+   - Vowel-for-vowel swaps are cheap too, since they're usually spelling mistakes ("seperate").
+   - Score = ln(frequency) − 1.5 × cost. Frequencies come from corpus counts (Helium314 / Leipzig), so ln(frequency) tracks real usage.
+   - Completions come from the prefix range. Predictions come from next-word pairs: hand-written chat pairs first, then corpus pairs, then pairs learned from your typing.
+
+Typing never waits for the dictionary. The lexicon loads off the main thread,
+and until then keys, auto-cap, double-space period and every gesture work
+without it.
+
+## Dictionary format (KLX1)
+
+A sorted array of 12-byte entries (folded key, display word, u16 frequency)
+plus a bigram table and a string pool. It's memory-mapped with
+`.alwaysMapped`, so ~280k words cost almost no dirty memory.
+
+The file (`TextEngine/Resources/en_US.klx`, ~9.5 MB) is **compiled on the Mac
+and shipped prebuilt**, never compiled on device:
+
+1. `Tools/dictgen/build_dictionary.py` merges the Helium314 word list with the
+   hand-authored overlays into TSVs in `.build/dictgen`.
+2. It then runs the package's `klx-compile` tool (same `LexiconBuilder` the
+   tests use) to write the binary.
+
+Mapping it at keyboard launch takes milliseconds. On-device compiling cost
+1.5 s and a ~23 MB transient spike, too close to the jetsam limit.
+
+## Reference keyboard bug → mitigation
+
+| Reference keyboard problem | Mitigation | Where |
+|---|---|---|
+| Keyboard dies and reverts to the Apple keyboard (jetsam) | Memory-mapped dictionary; CALayer keys; GIF frames decoded incrementally (`CGAnimateImageDataWithBlock`); bounded caches (6 MB GIF bytes); panels created lazily and released on disappear or memory warning; 40 MB budget test (`test0ColdEngineLoadStaysWithinMemoryBudget`: about 1.7 MB added for a cold start) | `Lexicon`, `PanelViews.swift`, `KeyboardViewController.didReceiveMemoryWarning` |
+| Launch lag | Keys render immediately; the prebuilt lexicon is memory-mapped and emoji data loads on a background queue | `loadEngineInBackground`, `LexiconStore` |
+| Dropped keystrokes / typing lag | Raw `touchesBegan/Moved/Ended` with multi-touch rollover, no gesture-recognizer delays; ~2 ms suggestion lookups (release) | `KeyboardView`, `SuggestionEngine` |
+| Stuck or oversized popups on Duo / iPad | Popups drawn in an overlay inside our view (never above its top edge), sized from the layout, hidden on every touch end or cancel; proportional layout from the actual view width | `KeyPopupLayer`, `LayoutMetrics` |
+| Bottom row clipped / wrong height on iOS 26+ | Height comes from a pinned Auto Layout content view (the system ignores constraints on the input view) | `installHeightConstraint` |
+| Theme lost in dark mode | Independent light and dark theme slots; resolution falls back to the same appearance's default; re-resolved on appearance and text changes | `ThemeSelection`, `ThemeStore.resolve` |
+| Settings not saving | Only the container app writes; the keyboard only reads (reads work without Full Access); tolerant decoding keeps old settings when new keys are added | `SettingsStore`, `KeyboardSettings.init(from:)` |
+| No auto-cap at the start of a new message | Empty or nil context counts as a sentence start; a `documentIdentifier` change resets state | `TextContext.isSentenceStart`, `InputController.textDidChange/reset` |
+| Crash on `documentIdentifier` bridging | Read through Objective-C so nil maps to a fallback (found by our hosted tests) | `ProxyDocument.documentIdentifier` |
+| "null" next to the keyboard name | `CFBundleDisplayName` and `CFBundleName` set for both app and extension from `Branding.xcconfig` | `project.yml` |
+| Full Access distrust | Typing, autocorrect, emoji, themes and settings need no Full Access; only GIF search and copy are gated, with an in-panel explanation | `GifPanelView.gate`, `FullAccessView` |
+| Autocorrect offensive substitutions | Blocklist with inflections, never suggested unless typed literally (setting) | `SuggestionEngine.isBlocked` |
+
+## Adding a language
+
+1. Add a `KeyboardLayoutProvider` (rows plus a `KeyGeometry` for the spatial model).
+2. Generate `<locale>.words.tsv` / `.bigrams.tsv` / `.blocklist.txt` with a pipeline like `Tools/dictgen`.
+3. Register a `LanguagePack` in `LanguageRegistry.all`.
+
+Nothing else is language-specific. The settings model already stores a
+`languages` list for multi-language switching.
+
+## Privacy and platform constraints
+
+- No secure or phone-pad fields (iOS always uses the system keyboard).
+- Cursor movement is horizontal only (character offsets).
+- No text selection or microphone. Apple's dictation key stays available below the keyboard.
+- GIFs are copied to the pasteboard, never inserted directly, and only with Full Access.
+- Nothing typed leaves the device. Network use is limited to GIF requests.
