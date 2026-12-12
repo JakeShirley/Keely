@@ -21,9 +21,13 @@ const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
 const HEADER = /^(\w+)(?:\(([^)]*)\))?(!)?: (.+)$/;
 const GITHUB_REVERT = /^Revert "(.+)"$/;
 const BREAKING_NOTE = /^BREAKING[ -]CHANGE:[ \t]*(.*)$/;
-// Lines that end a breaking-change note, as in conventional-commits-parser:
-// issue references (`Closes #12`) and revert markers.
-const NOTE_END = /^(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#\d+|This reverts commit \w+)/i;
+// A line with an issue reference (`Closes #12`, `Refs: #12`, `Owner/Repo#12`,
+// `gh-12`) ends a breaking-change note unless it holds a URL. Same regexes as
+// conventional-commits-parser with the GitHub issue prefixes semantic-release
+// passes it.
+const REFERENCE = /(?:.*?)??\s*([\w-\.\/]*?)??(#|gh-)([\w-]+)(?=\s|$|[,;)\]])/i;
+const URL_PATTERN = /\b(?:https?):\/\/(?:www\.)?([-a-zA-Z0-9@:%_+.~#?&//=])+\b/;
+const isReference = (line) => !URL_PATTERN.test(line) && REFERENCE.test(line);
 const FALLBACK_REPOSITORY = "https://github.com/JakeShirley/Keely";
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" });
@@ -61,7 +65,7 @@ function commitsIn(cwd, range) {
 }
 
 /// `BREAKING CHANGE:` footers. A note runs across blank lines (migration steps)
-/// until the next note, an issue reference or the end of the body; paragraphs
+/// until the next note, a line with an issue reference or the end of the body; paragraphs
 /// are kept and the lines within each are joined.
 export function breakingNotes(body = "") {
   const notes = [];
@@ -69,7 +73,7 @@ export function breakingNotes(body = "") {
   for (const line of body.split("\n")) {
     const start = line.match(BREAKING_NOTE);
     if (start) notes.push((note = [start[1]]));
-    else if (note && NOTE_END.test(line.trim())) note = null;
+    else if (note && isReference(line)) note = null;
     else if (note) note.push(line);
   }
   return notes

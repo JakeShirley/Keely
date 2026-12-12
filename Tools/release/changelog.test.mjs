@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { buildChangelog, repositoryURL } from "./changelog.mjs";
+import { breakingNotes, buildChangelog, repositoryURL } from "./changelog.mjs";
 
 function repo(t) {
   const dir = mkdtempSync(join(tmpdir(), "keely-changelog-"));
@@ -107,4 +107,12 @@ test("leaves out commits reverted in the same release, with all of their entries
     ["Bug Fixes", ["emoji: find flags"]],
     ["Reverts", ["feat(gif): add stickers"]],
   ]]);
+});
+
+test("ends a breaking-change note at any issue reference, but not at a URL", () => {
+  const body = (reference) => `BREAKING CHANGE: settings are reset.\n\nExport them first.\n\n${reference}\n\nCo-authored-by: A <a@example.com>`;
+  for (const reference of ["Refs: #12", "#12", "Closes Owner/Repo#12", "See gh-12", "Fixes #12, #13"]) {
+    assert.deepEqual(breakingNotes(body(reference)), ["settings are reset.\n\nExport them first."], reference);
+  }
+  assert.deepEqual(breakingNotes("BREAKING CHANGE: read https://example.com/docs#12 first"), ["read https://example.com/docs#12 first"]);
 });

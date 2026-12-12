@@ -75,8 +75,8 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 - A commit reverted (`git revert`) before its release is left out of the
   release notes along with its revert, including every entry it would have added.
 - A `BREAKING CHANGE:` footer can run over several paragraphs (e.g. migration
-  steps); it ends at the next footer note, an issue reference (`Closes #12`) or
-  the end of the message.
+  steps); it ends at the next footer note, a line with an issue reference
+  (`Closes #12`, `Refs: #12`, `Owner/Repo#12`) or the end of the message.
 
 Check a branch locally with `Tools/ci/lint-commits.sh origin/main..HEAD`.
 
