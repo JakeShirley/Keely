@@ -132,3 +132,34 @@ jobs:
       - name: Remove signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/AuthKey.p8" Config/Secrets.xcconfig
+
+  # Release builds get their GitHub release notes (the semantic-release output)
+  # as TestFlight's What to Test. This waits for App Store Connect to finish
+  # processing the upload, so it also reports builds Apple rejects.
+  whats-new:
+    name: What to Test
+    needs: upload
+    if: inputs.marketing-version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+      BUNDLE_ID: com.jakeshirley.keely
+      MARKETING_VERSION: ${{ inputs.marketing-version }}
+      BUILD_NUMBER: ${{ inputs.build-number }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Set What to Test from the release notes
+        run: |
+          gh release view "$MARKETING_VERSION" --json body --jq .body > "$RUNNER_TEMP/release-notes.md"
+          node Tools/release/testflight-whats-new.mjs "$RUNNER_TEMP/release-notes.md"

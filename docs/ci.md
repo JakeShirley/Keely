@@ -4,10 +4,9 @@ All workflows live in `.github/workflows/`.
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| **CI** (`ci.yml`) | pull requests, pushes to `main`, manual | `swift test` for `Packages/KeyboardEngine`, the release tooling tests (`npm test`), version/changelog stamping + XcodeGen generate + scheme check, `build-for-testing`, then the hosted unit tests (`KeyboardExtensionTests`) on an iPhone 17 / iOS 27.2 simulator. Caches the SwiftPM build and the DerivedData module cache. |
+| **CI** (`ci.yml`) | pull requests, pushes to `main`, manual | **Build & test:** `swift test` for `Packages/KeyboardEngine`, the release tooling tests (`npm test`), version/changelog stamping + XcodeGen generate + scheme check, `build-for-testing`, then the hosted unit tests (`KeyboardExtensionTests`) on an iPhone 17 / iOS 27.2 simulator. Caches the SwiftPM build and the DerivedData module cache. **semantic-release** (pushes to `main` that pass Build & test): [semantic-release](https://semantic-release.gitbook.io/) (`.releaserc.json`) works out the next version from the commits since the last tag. If there is one, it tags `X.Y.Z` (no `v`) and creates the GitHub release. It never commits to `main` (no `@semantic-release/git` or `@semantic-release/changelog`); the version and changelog are generated from the tags at build time (see [Versions](#versions) and [Release notes](#release-notes)). **TestFlight:** uploads each new release tag (`testflight.yml`). Running CI manually with `testflight: true` uploads that commit without cutting a release. Pushes to `main` and manual runs share one concurrency group, so they run one at a time in run-number order (a waiting run is replaced by a newer one before it releases anything). |
 | **Conventional Commits** (`conventional-commits.yml`) | pull requests, pushes to `main` | Lints the PR title (`amannn/action-semantic-pull-request`) and every commit subject (`Tools/ci/lint-commits.sh`). |
-| **Release** (`release.yml`) | CI succeeding on a push to `main`, manual | [semantic-release](https://semantic-release.gitbook.io/) (`.releaserc.json`) works out the next version from the commits since the last tag. If there is one, it tags `X.Y.Z` (no `v`), creates the GitHub release, and then uploads that tag to TestFlight. It never commits to `main` (no `@semantic-release/git` or `@semantic-release/changelog`); the version and changelog are generated from the tags at build time (see [Versions](#versions) and [Release notes](#release-notes)). Running the workflow manually uploads the current `main` to TestFlight without cutting a release. |
-| **TestFlight upload** (`testflight.yml`) | called by Release | Stamps the version and the in-app changelog from the tag (`Tools/release/stamp-build.sh`, failing if the changelog doesn't start with the release), archives the Release configuration with cloud signing (`-allowProvisioningUpdates` + App Store Connect API key), exports with `Config/ExportOptions.plist` (`destination: upload`, so the export uploads to App Store Connect), and keeps the dSYMs as an artifact. |
+| **TestFlight upload** (`testflight.yml`) | called by CI | Stamps the version and the in-app changelog from the tag (`Tools/release/stamp-build.sh`, failing if the changelog doesn't start with the release), archives the Release configuration with cloud signing (`-allowProvisioningUpdates` + App Store Connect API key), exports with `Config/ExportOptions.plist` (`destination: upload`, so the export uploads to App Store Connect), and keeps the dSYMs as an artifact. For releases, a follow-up job (`Tools/release/testflight-whats-new.mjs`) waits for App Store Connect to process the build, failing if Apple rejects it, and sets its **What to Test** to the GitHub release notes as plain text. |
 | **Dependabot** (`.github/dependabot.yml`) | weekly | Grouped GitHub Actions updates (`ci(deps): …`) and release-tooling npm updates (`build(deps): …`). |
 
 UI tests (`KeyboardUITests`) aren't run in CI: they need the keyboard enabled in
@@ -37,22 +36,24 @@ from a checkout of `main`.
   keyboard): the release tag. semantic-release picks it from the commit types
   since the last tag. `Tools/release/stamp-build.sh` writes it as
   `MARKETING_VERSION` to the git-ignored `Config/Version.xcconfig` (the latest
-  `X.Y.Z` tag reachable from `HEAD`, or the version passed by the Release
+  `X.Y.Z` tag reachable from `HEAD`, or the version passed by the CI
   workflow); `make project` and the workflows run it before `xcodegen generate`.
   Without it (or without tags) builds say `0.0.0`. While the version is below 1.0: `feat` → minor and `fix`/`perf` → patch;
   a breaking change (`!` or `BREAKING CHANGE`) would make 1.0.0. Tags have no `v`
   prefix. The baseline tag `0.0.1` sits on the root commit, so the first release
   is `0.1.0`. To ship 1.0.0, land a commit whose footer says `BREAKING CHANGE: …`, or
   push a `1.0.0` tag by hand.
-- **Build number** (`CFBundleVersion`): the Release workflow's run number, passed
+- **Build number** (`CFBundleVersion`): the CI workflow's run number, passed
   to `xcodebuild` as `CURRENT_PROJECT_VERSION`. Every upload goes through that one
-  workflow, so build numbers always increase.
+  workflow, so build numbers always increase. (Uploads up to build 8 came from
+  the former Release workflow; CI's run numbers were already higher.)
 
 ## Release notes
 
 The GitHub release notes are the published changelog; nothing is committed to
 `main`. The app bundles the same history for offline reading under
-**What's new** (with links to each GitHub release):
+**What's new** (with links to each GitHub release), and each release's TestFlight
+build shows its notes under **What to Test**:
 `Tools/release/changelog.mjs` rebuilds it from the release tags and their
 commits (same grouping and `Tools/release/expand-commits.mjs` splitting as the
 release notes) into the git-ignored `App/Resources/Changelog.json`. It needs
@@ -106,7 +107,7 @@ extension and the App Group. Team ID `NV688MDJ78` is set in `testflight.yml`.
 1. Create the app record in App Store Connect with bundle ID `com.jakeshirley.keely`.
    The extension (`com.jakeshirley.keely.keyboard`) ships inside it.
 2. Add the secrets above.
-3. Run **Release** manually (`testflight: true`) to check signing; after that, every release uploads automatically.
+3. Run **CI** manually (`testflight: true`) to check signing; after that, every release uploads automatically.
 
 ## Branch protection
 
