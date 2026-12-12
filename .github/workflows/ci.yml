@@ -11,10 +11,13 @@ on:
         type: boolean
         default: false
 
-# Only superseded PR runs are cancelled: runs on main queue, so a release or
-# TestFlight upload is never interrupted.
+# Only superseded PR runs are cancelled. Every run that can release or upload
+# (pushes to main and manual runs on any ref) shares one group and runs in
+# order, so uploads are never interrupted and their build numbers (the run
+# number) reach App Store Connect in increasing order. A run still waiting for
+# the group is replaced by a newer one before it publishes anything.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || ((github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') && 'delivery') || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

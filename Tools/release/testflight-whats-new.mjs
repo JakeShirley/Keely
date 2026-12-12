@@ -98,11 +98,6 @@ async function main() {
   }
 
   const text = whatsNew(readFileSync(notesPath, "utf8"));
-  if (!text) {
-    console.log("The release notes are empty; leaving What to Test unchanged.");
-    return;
-  }
-
   const auth = {
     keyId: env.ASC_KEY_ID,
     issuerId: env.ASC_ISSUER_ID,
@@ -119,6 +114,11 @@ async function main() {
     buildNumber: env.BUILD_NUMBER,
     deadline: Date.now() + Number(env.WAIT_MINUTES || 60) * 60_000,
   });
+
+  if (!text) {
+    console.log("The release notes are empty; leaving What to Test unchanged.");
+    return;
+  }
 
   const localizations = await api(auth, "GET", `/v1/builds/${build.id}/betaBuildLocalizations?fields[betaBuildLocalizations]=locale`);
   const existing = localizations.data.find((localization) => localization.attributes.locale === LOCALE);
