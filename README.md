@@ -70,7 +70,7 @@ Packages/KeyboardEngine/  Swift package: KeyboardCore, TextEngine, Theming, Emoj
 Tools/                    Data pipelines (dictionary, emoji), icon generator, CI helpers
 Config/                   Branding, secrets (git-ignored) and export options
 .github/                  CI, release and TestFlight workflows
-docs/                     Design spec, architecture, testing, App Store checklist
+docs/                     Architecture, testing, CI and releases
 ```
 
 ## Testing
@@ -100,13 +100,10 @@ and in-app **What's new** history from the release tags. See
 - **Dictionary:** Helium314's `main_en_US__experimental` word list (about 280k words, frequencies and next-word pairs, built from the Leipzig Corpora Collection, CC BY 4.0). It's merged with the hand-authored chat words, next-word pairs and blocklist in `Tools/dictgen/`.
 - **Emoji:** Unicode emoji-test and CLDR (Unicode License).
 
-See [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and the data-license
-items in the [App Store checklist](docs/app-store-checklist.md).
+See [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 
 ## Documentation
 
-- [Architecture](docs/architecture.md): modules, typing pipeline, dictionary format and reliability.
-- [Design spec](docs/design-spec.md): visual and interaction tokens.
+- [Architecture](docs/architecture.md): modules, typing pipeline, layout, dictionary format and reliability.
 - [Testing](docs/testing.md): unit, simulator, UI and on-device tests.
 - [CI, releases and TestFlight](docs/ci.md).
-- [App Store checklist](docs/app-store-checklist.md).

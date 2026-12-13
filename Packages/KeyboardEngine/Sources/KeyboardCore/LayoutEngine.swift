@@ -7,7 +7,7 @@ public enum DeviceClass: Sendable, Equatable { case phone, pad }
 /// the reference screenshots (iPhone Duo, 1398 px @3x). iOS 27 insets the
 /// keyboard container ~7 pt per side, so the keyboard view is 452 pt wide;
 /// inside it: side margin 4 pt (0.9%), key 39 pt, gap 6 pt (1.33%), key 45 pt
-/// tall, 11 pt row gap, 56 pt toolbar. See docs/design-spec.md.
+/// tall, 11 pt row gap, 56 pt toolbar.
 public struct LayoutMetrics: Equatable, Sendable {
     public var sideMargin: CGFloat
     public var keyGap: CGFloat
