@@ -218,13 +218,23 @@ final class InputControllerTests: XCTestCase {
     func testSelectingTypedLiteralKeepsItAndLearns() {
         type("I like teh")
         controller.selectSuggestion(at: 0)
-        XCTAssertEqual(doc.text, "I like teh")
+        XCTAssertEqual(doc.text, "I like teh ")
         XCTAssertTrue(controller.personal.contains("teh"))
-        controller.space()
-        XCTAssertEqual(doc.text, "I like teh ", "an accepted word is not autocorrected on commit")
     }
 
-    func testSelectingSuggestionInsertsNoTrailingSpace() {
+    func testSelectingSuggestionThenPunctuationReattaches() {
+        type("hel")
+        let idx = controller.strip.slots.firstIndex { $0?.text == "Hello" }
+        XCTAssertNotNil(idx, "\(controller.strip.slots)")
+        controller.selectSuggestion(at: idx!)
+        XCTAssertEqual(doc.text, "Hello ")
+        controller.insertCharacter(",")
+        XCTAssertEqual(doc.text, "Hello, ")
+    }
+
+    func testSpaceAfterSuggestionOff() {
+        controller.settings.spaceAfterSuggestion = false
+        controller.emojiForWord = { $0 == "hello" ? "👋" : nil }
         type("hel")
         let idx = controller.strip.slots.firstIndex { $0?.text == "Hello" }
         XCTAssertNotNil(idx, "\(controller.strip.slots)")
@@ -233,8 +243,14 @@ final class InputControllerTests: XCTestCase {
         XCTAssertEqual(controller.composingWord, "Hello")
         controller.insertCharacter(",")
         XCTAssertEqual(doc.text, "Hello,")
-        type(" there")
-        XCTAssertEqual(doc.text, "Hello, there")
+        type(" teh")
+        controller.selectSuggestion(at: 0)
+        XCTAssertEqual(doc.text, "Hello, teh")
+        controller.space()
+        XCTAssertEqual(doc.text, "Hello, teh ", "a picked word is not autocorrected when committed")
+        type("hello")
+        controller.selectSuggestion(at: 2)
+        XCTAssertEqual(doc.text, "Hello, teh hello 👋")
     }
 
     func testPredictionsAfterSpace() {
@@ -242,8 +258,6 @@ final class InputControllerTests: XCTestCase {
         XCTAssertTrue(controller.strip.isPrediction)
         XCTAssertEqual(controller.strip.slots[1]?.text, "you")
         controller.selectSuggestion(at: 1)
-        XCTAssertEqual(doc.text, "Thank you")
-        controller.space()
         XCTAssertEqual(doc.text, "Thank you ")
     }
 
@@ -252,7 +266,7 @@ final class InputControllerTests: XCTestCase {
         type("pizza")
         XCTAssertEqual(controller.strip.slots[2], SuggestionItem("🍕", kind: .emoji))
         controller.selectSuggestion(at: 2)
-        XCTAssertEqual(doc.text, "Pizza 🍕")
+        XCTAssertEqual(doc.text, "Pizza 🍕 ")
         controller.settings.emojiSuggestions = false
         type("pizza")
         XCTAssertNotEqual(controller.strip.slots[2]?.kind, .emoji)

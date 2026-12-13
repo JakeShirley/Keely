@@ -280,24 +280,21 @@ public final class InputController {
         guard strip.slots.indices.contains(index), let item = strip.slots[index] else { return }
         syncComposing()
         let previous = TextContext.previousWord(document.contextBefore)
-        // Like Gboard, picks get no trailing space. A picked word stays the
-        // composing word so the next space or punctuation commits it as-is.
+        let space = settings.spaceAfterSuggestion ? " " : ""
         switch item.kind {
         case .prediction:
             if let before = document.contextBefore, let last = before.last, !last.isWhitespace { document.insertText(" ") }
-            document.insertText(item.text)
+            document.insertText(item.text + space)
             if let previous { personal.notePair(previous: previous, next: item.text) }
-            acceptWord(item.text)
+            finishPick(word: item.text)
         case .emoji:
             let needsSpace = !composing.isEmpty
-            document.insertText((needsSpace ? " " : "") + item.text)
-            composing = []
-            acceptedWord = nil
-            autoSpaceInserted = false
+            document.insertText((needsSpace ? " " : "") + item.text + space)
+            finishPick(word: nil)
         case .typed, .autocorrection, .candidate:
             let word = composingWord
             delete(word.count)
-            document.insertText(item.text)
+            document.insertText(item.text + space)
             if item.kind == .typed {
                 rejected.insert(word.lowercased())
                 personal.learn(word)
@@ -309,7 +306,7 @@ public final class InputController {
                 if let prev { personal.notePair(previous: prev, next: part) }
                 prev = part
             }
-            acceptWord(item.text)
+            finishPick(word: item.text)
         }
         lastAutocorrection = nil
         lastSpaceAt = nil
@@ -317,10 +314,18 @@ public final class InputController {
         changed()
     }
 
-    private func acceptWord(_ word: String) {
-        composing = word.map { TypedKey(String($0)) }
-        acceptedWord = word
-        autoSpaceInserted = false
+    /// Without a trailing space, a picked word stays the composing word so the
+    /// next space or punctuation commits it as-is (no autocorrect, no re-learning).
+    private func finishPick(word: String?) {
+        if settings.spaceAfterSuggestion {
+            composing = []
+            acceptedWord = nil
+            autoSpaceInserted = true
+        } else {
+            composing = (word ?? "").map { TypedKey(String($0)) }
+            acceptedWord = word
+            autoSpaceInserted = false
+        }
     }
 
     /// Long-press on a suggestion: never suggest it again.

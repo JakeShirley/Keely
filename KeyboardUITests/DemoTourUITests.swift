@@ -88,7 +88,7 @@ final class DemoTourUITests: XCTestCase {
         let prediction = app.buttons["I"]
         if prediction.waitForExistence(timeout: 2) { prediction.tap() }
         pause(0.5)
-        type(" love the caf")
+        type("love the caf")
         center("e").press(forDuration: 0.7, thenDragTo: center("e").withOffset(CGVector(dx: 78, dy: -20)))
         pause(0.4)
         shot("04-long-press-accent")
@@ -168,9 +168,9 @@ final class DemoTourUITests: XCTestCase {
 
         // 10. Themes from the container app.
         app.terminate()
-        app.launchArguments = ["-skipOnboarding"]
+        app.launchArguments = []
         app.launch()
-        app.buttons["themes"].tap()
+        app.buttons["Themes"].tap()
         pause(1)
         let separate = app.switches.firstMatch
         if (separate.value as? String) == "1" {
@@ -181,16 +181,15 @@ final class DemoTourUITests: XCTestCase {
         for theme in ["Ocean", "Rose", "Glass Dark"] {
             app.buttons[theme].firstMatch.tap()
             app.navigationBars.buttons.element(boundBy: 0).tap()
-            app.buttons["tryItOut"].tap()
             let field = app.descendants(matching: .any)["tryIt"]
-            _ = field.waitForExistence(timeout: 3)
+            field.tap()
             pause(1.5)
             shot("17-theme-\(theme.lowercased().replacingOccurrences(of: " ", with: "-"))")
             type("hi")
             pause(1)
-            app.navigationBars.buttons.element(boundBy: 0).tap()
+            app.swipeDown() // dismiss by scrolling (scrollDismissesKeyboard)
             pause(0.5)
-            app.buttons["themes"].tap()
+            app.buttons["Themes"].tap()
             pause(0.8)
         }
 
