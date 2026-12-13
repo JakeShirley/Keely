@@ -88,7 +88,7 @@ final class DemoTourUITests: XCTestCase {
         let prediction = app.buttons["I"]
         if prediction.waitForExistence(timeout: 2) { prediction.tap() }
         pause(0.5)
-        type("love the caf")
+        type(" love the caf")
         center("e").press(forDuration: 0.7, thenDragTo: center("e").withOffset(CGVector(dx: 78, dy: -20)))
         pause(0.4)
         shot("04-long-press-accent")

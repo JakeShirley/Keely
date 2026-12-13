@@ -218,18 +218,23 @@ final class InputControllerTests: XCTestCase {
     func testSelectingTypedLiteralKeepsItAndLearns() {
         type("I like teh")
         controller.selectSuggestion(at: 0)
-        XCTAssertEqual(doc.text, "I like teh ")
+        XCTAssertEqual(doc.text, "I like teh")
         XCTAssertTrue(controller.personal.contains("teh"))
+        controller.space()
+        XCTAssertEqual(doc.text, "I like teh ", "an accepted word is not autocorrected on commit")
     }
 
-    func testSelectingSuggestionThenPunctuationReattaches() {
+    func testSelectingSuggestionInsertsNoTrailingSpace() {
         type("hel")
         let idx = controller.strip.slots.firstIndex { $0?.text == "Hello" }
         XCTAssertNotNil(idx, "\(controller.strip.slots)")
         controller.selectSuggestion(at: idx!)
-        XCTAssertEqual(doc.text, "Hello ")
+        XCTAssertEqual(doc.text, "Hello")
+        XCTAssertEqual(controller.composingWord, "Hello")
         controller.insertCharacter(",")
-        XCTAssertEqual(doc.text, "Hello, ")
+        XCTAssertEqual(doc.text, "Hello,")
+        type(" there")
+        XCTAssertEqual(doc.text, "Hello, there")
     }
 
     func testPredictionsAfterSpace() {
@@ -237,6 +242,8 @@ final class InputControllerTests: XCTestCase {
         XCTAssertTrue(controller.strip.isPrediction)
         XCTAssertEqual(controller.strip.slots[1]?.text, "you")
         controller.selectSuggestion(at: 1)
+        XCTAssertEqual(doc.text, "Thank you")
+        controller.space()
         XCTAssertEqual(doc.text, "Thank you ")
     }
 
