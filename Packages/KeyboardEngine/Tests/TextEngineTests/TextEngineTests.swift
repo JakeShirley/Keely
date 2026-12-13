@@ -111,6 +111,9 @@ final class AutocorrectTests: XCTestCase {
     func testSplitsAcceptTypedApostrophesAndRespectForgetting() {
         XCTAssertEqual(corrected("don'tknow"), "don't know")
         XCTAssertEqual(corrected("don\u{2019}tknow"), "don't know")
+        XCTAssertEqual(corrected("we'llsee"), "we'll see")
+        XCTAssertEqual(corrected("itsowner"), "its owner")
+        XCTAssertEqual(corrected("imnot"), "I'm not")
         let personal = PersonalDictionary(fileURL: nil)
         personal.forget("This is")
         let e = TestLexicon.engine(personal: personal)

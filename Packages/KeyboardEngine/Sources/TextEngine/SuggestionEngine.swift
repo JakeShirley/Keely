@@ -349,11 +349,23 @@ public final class SuggestionEngine {
         let bytes = input.bytes
         let n = bytes.count
         // Apostrophes fold away, so "don'tknow" splits like "dontknow".
-        let letters = typed.unicodeScalars.filter { $0 != "'" && $0 != "\u{2019}" && $0 != "\u{2018}" }
-        guard n >= 3, letters.count == n, letters.allSatisfy({ $0.isASCII && $0.properties.isAlphabetic }) else { return [] }
+        // Letter indexes typed right after an apostrophe, so "we'llsee" keeps "we'll".
+        var apostropheBefore = Set<Int>()
+        var letterCount = 0
+        for scalar in typed.unicodeScalars {
+            if scalar == "'" || scalar == "\u{2019}" || scalar == "\u{2018}" {
+                apostropheBefore.insert(letterCount)
+            } else {
+                guard scalar.isASCII, scalar.properties.isAlphabetic else { return [] }
+                letterCount += 1
+            }
+        }
+        guard n >= 3, letterCount == n else { return [] }
+        func typedApostrophe(_ r: Range<Int>) -> Bool { r.count > 1 && apostropheBefore.contains { $0 > r.lowerBound && $0 < r.upperBound } }
         var out: [Split] = []
         func add(_ left: ArraySlice<UInt8>, _ right: ArraySlice<UInt8>, cost: Double) {
-            guard let a = splitPart(left), let b = splitPart(right) else { return }
+            guard let a = splitPart(left, typedApostrophe: typedApostrophe(left.indices)),
+                  let b = splitPart(right, typedApostrophe: typedApostrophe(right.indices)) else { return }
             var score = min(log(Double(a.freq)), log(Double(b.freq))) - tuning.costWeight * cost
             let rightKey = Array(right)
             if lexicon.bigrams(after: String(decoding: left, as: UTF8.self)).contains(where: { LexiconKey.fold($0.word) == rightKey }) {
@@ -377,18 +389,29 @@ public final class SuggestionEngine {
         return out
     }
 
-    /// The most frequent usable word for one half of a split.
-    private func splitPart(_ key: ArraySlice<UInt8>) -> (word: String, freq: Int)? {
+    /// The usable word for one half of a split. A typed apostrophe picks the
+    /// contraction; otherwise a plain word wins unless its contraction is far
+    /// more common, matching the single-word rule ("its" stays, "dont" -> "don't").
+    private func splitPart(_ key: ArraySlice<UInt8>, typedApostrophe: Bool) -> (word: String, freq: Int)? {
         // "a" and "I" are the only one-letter words worth splitting off.
         if key.count == 1, key.first != 0x61, key.first != 0x69 { return nil }
+        var plain: (word: String, freq: Int)?
+        var contraction: (word: String, freq: Int)?
         for i in lexicon.exactMatches(Array(key)) {
             let freq = lexicon.frequency(at: i)
-            if freq < tuning.minSplitPartFrequency { return nil }
+            if freq < tuning.minSplitPartFrequency { break }
             let word = lexicon.word(at: i)
             if personal.isForgotten(word) || isBlocked(word) { continue }
-            return (word, freq)
+            if word.contains("'") {
+                if contraction == nil { contraction = (word, freq) }
+            } else if plain == nil {
+                plain = (word, freq)
+            }
         }
-        return nil
+        if typedApostrophe { return contraction ?? plain }
+        guard let plain else { return contraction }
+        if let contraction, contraction.freq >= 50 * plain.freq { return contraction }
+        return plain
     }
 
     /// Weighted edit distance between typed input and one folded word, or nil if over budget.
