@@ -5,6 +5,7 @@ import Theming
 
 @main
 struct ContainerApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = AppModel()
 
     var body: some Scene {
@@ -22,12 +23,28 @@ struct ContainerApp: App {
     }
 }
 
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // Also runs when iOS relaunches the app in the background for a
+        // significant location change, before (or without) any UI.
+        MainActor.assumeIsolated { NearbyPlacesUpdater.shared.start() }
+        return true
+    }
+}
+
 /// Single writer of everything the keyboard reads from the App Group.
 @MainActor
 final class AppModel: ObservableObject {
     let settingsStore: SettingsStore?
     let themeStore: ThemeStore?
-    @Published var settings: KeyboardSettings { didSet { settingsStore?.save(settings) } }
+    let nearbyPlaces: NearbyPlacesUpdater
+    @Published var settings: KeyboardSettings {
+        didSet {
+            settingsStore?.save(settings)
+            if settings.nearbyPlaceNames != oldValue.nearbyPlaceNames { nearbyPlaces.setEnabled(settings.nearbyPlaceNames) }
+        }
+    }
     @Published var selection: ThemeSelection { didSet { themeStore?.selection = selection } }
     @Published var customThemes: [KeyboardTheme] = []
     @Published private(set) var isKeyboardEnabled = false
@@ -46,6 +63,7 @@ final class AppModel: ObservableObject {
         settings = store?.load() ?? KeyboardSettings()
         selection = themeStore?.selection ?? ThemeSelection()
         customThemes = themeStore?.customThemes ?? []
+        nearbyPlaces = .shared
         refreshKeyboardStatus()
         // QA/UI tests: start the keyboard with an empty personal dictionary.
         if Self.launchArgument("-resetKeyboardData") { clearDictionary() }

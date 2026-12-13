@@ -12,6 +12,7 @@ entirely on device.
   - Spatial autocorrect with backspace-to-undo.
   - Completions and next-word predictions.
   - A personal dictionary that learns on device.
+  - US town, river and mountain names, with optional boosting of names near you.
   - Offensive-word blocking.
   - Long-press a suggestion to forget it.
 - **Gestures:**
@@ -37,7 +38,9 @@ and a clipboard manager.
 
 Typing, autocorrect, emoji, themes and settings work entirely on device,
 without Full Access or a network connection, and Keely has no analytics of its
-own. GIFs are the exception: searching and copying GIFs needs Full Access,
+own. Nearby place names (off by default) use your approximate location in the
+app, in the background with Always access; the keyboard receives just a list
+of names. GIFs are the exception: searching and copying GIFs needs Full Access,
 search terms are sent to GIPHY, and copying a GIF sends GIPHY's share ping.
 
 ## Requirements
@@ -99,6 +102,7 @@ and in-app **What's new** history from the release tags. See
 
 `make data` regenerates the dictionary and the emoji table:
 - **Dictionary:** Helium314's `main_en_US__experimental` word list (about 280k words, frequencies and next-word pairs, built from the Leipzig Corpora Collection, CC BY 4.0). It's merged with the hand-authored chat words, next-word pairs and blocklist in `Tools/dictgen/`.
+- **Place names:** US Census Gazetteer and population estimates plus USGS GNIS names (public domain). Notable names join the dictionary, and every name with its location goes into the app's nearby-places index (`Tools/dictgen/places.py`).
 - **Emoji:** Unicode emoji-test and CLDR (Unicode License).
 
 See [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

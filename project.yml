@@ -34,7 +34,7 @@ targets:
     dependencies:
       - target: KeyboardExtension
       - package: KeyboardEngine
-        products: [KeyboardCore, TextEngine, Theming, EmojiKit, GifKit]
+        products: [KeyboardCore, TextEngine, Theming, EmojiKit, GifKit, PlaceKit]
     entitlements:
       path: App/App.entitlements
       properties:
@@ -51,6 +51,9 @@ targets:
         KeyboardProductName: $(PRODUCT_DISPLAY_NAME)
         ITSAppUsesNonExemptEncryption: false
         LSApplicationCategoryType: public.app-category.utilities
+        NSLocationWhenInUseUsageDescription: Your approximate location is used to suggest names of nearby towns, rivers and mountains while you type. It stays on this device, and the keyboard only receives the list of names.
+        NSLocationAlwaysAndWhenInUseUsageDescription: With Always, the nearby names update in the background as you travel, without opening the app. Only your approximate location is used, and it stays on this device.
+        NSLocationDefaultAccuracyReduced: true
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true

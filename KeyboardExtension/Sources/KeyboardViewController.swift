@@ -358,6 +358,7 @@ final class KeyboardViewController: UIInputViewController {
                 self.emojiStore = emoji
                 if let lexicon {
                     let engine = SuggestionEngine(lexicon: lexicon, personal: self.controller.personal, blocklist: blocklist, geometry: geometry)
+                    engine.nearbyPlaces = self.nearbyPlaces()
                     self.controller.engine = engine
                 }
                 self.log.debug("engine ready footprint=\(MemoryProbe.formatted(MemoryProbe.physicalFootprint()), privacy: .public)")
@@ -399,8 +400,14 @@ final class KeyboardViewController: UIInputViewController {
     private func reloadSettingsAndTheme() {
         settings = settingsStore?.load() ?? KeyboardSettings()
         controller.settings = settings
+        controller.engine?.nearbyPlaces = nearbyPlaces()
         applyFeedbackSettings()
         applyTheme()
+    }
+
+    private func nearbyPlaces() -> NearbyPlaces {
+        guard settings.nearbyPlaceNames else { return .empty }
+        return settingsStore?.nearbyPlaces ?? .empty
     }
 
     private func reloadThemeIfAppearanceChanged() {

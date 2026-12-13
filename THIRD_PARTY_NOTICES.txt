@@ -58,4 +58,12 @@ This app includes data derived from the following sources.
    dealings in these Data Files or Software without prior written
    authorization of the copyright holder.
 
-3. GIF content is provided by GIPHY (Powered by GIPHY) when enabled.
+3. US place names and locations
+   U.S. Census Bureau 2020 Gazetteer Files and Vintage 2024 population
+   estimates (https://www.census.gov/), and the U.S. Geological Survey
+   Geographic Names Information System, Domestic Names
+   (https://www.usgs.gov/tools/geographic-names-information-system-gnis).
+   Works of the U.S. Government, in the public domain.
+   Changes: names split into words, filtered and ranked by population.
+
+4. GIF content is provided by GIPHY (Powered by GIPHY) when enabled.

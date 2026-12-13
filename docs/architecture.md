@@ -21,7 +21,9 @@ flowchart LR
     Th[Theming] 
     Em[EmojiKit]
     Gif[GifKit: GifProvider, Giphy, Tenor-compatible/Klipy]
+    Place[PlaceKit: PlaceIndex, app only]
   end
+  Settings --> Place
   IC --> Core --> Text
 ```
 
@@ -34,6 +36,7 @@ flowchart LR
 | `Theming` | Palettes, built-in, glass and photo themes, light/dark slots | `KeyboardPalette`, `KeyboardTheme`, `ThemeStore` |
 | `EmojiKit` | Emoji data, search, suggestions, skin tones, recents, emoticons | `EmojiStore`, `SkinTone`, `EmojiRecents`, `Emoticons` |
 | `GifKit` | GIF backend abstraction and cache | `GifProvider`, `GiphyProvider`, `TenorCompatibleProvider`, `GifDataCache`, `GifRecents` |
+| `PlaceKit` | US place index; ranks names near a location (container app only) | `PlaceIndex` |
 | `KeyboardExtension` | UIKit view layer only; no typing logic | `KeyboardViewController`, `KeyboardView`, `KeyLayer`, `ToolbarView`, panels |
 | `App` | Settings writer, onboarding, themes | `AppModel`, `HomeView`, `OnboardingView`, `TryItScreen`, `TypingSettingsView` (and the other settings pages), `ThemesView` |
 
@@ -74,6 +77,7 @@ in `KeyboardPalette` (`Theming/Theme.swift`) and key arrangement in
    - Repeated letters, transpositions and apostrophes are cheap.
    - Vowel-for-vowel swaps are cheap too, since they're usually spelling mistakes ("seperate").
    - Score = ln(frequency) − 1.5 × cost. Frequencies come from corpus counts (Helium314 / Leipzig), so ln(frequency) tracks real usage.
+   - Nearby place names (opt-in) get a frequency floor of ln ≈ 4.5–7, enough to beat rare words but not everyday ones (ln ≈ 8–11).
    - Completions come from the prefix range. Predictions come from next-word pairs: hand-written chat pairs first, then corpus pairs, then pairs learned from your typing.
 
 Typing never waits for the dictionary. The lexicon loads off the main thread,
@@ -84,9 +88,9 @@ without it.
 
 A sorted array of 12-byte entries (folded key, display word, u16 frequency)
 plus a bigram table and a string pool. It's memory-mapped with
-`.alwaysMapped`, so ~280k words cost almost no dirty memory.
+`.alwaysMapped`, so ~295k words cost almost no dirty memory.
 
-The file (`TextEngine/Resources/en_US.klx`, ~9.5 MB) is **compiled on the Mac
+The file (`TextEngine/Resources/en_US.klx`, ~10 MB) is **compiled on the Mac
 and shipped prebuilt**, never compiled on device:
 
 1. `Tools/dictgen/build_dictionary.py` merges the Helium314 word list with the
@@ -96,6 +100,31 @@ and shipped prebuilt**, never compiled on device:
 
 Mapping it at keyboard launch takes milliseconds. On-device compiling cost
 1.5 s and a ~23 MB transient spike, too close to the jetsam limit.
+
+## Place names
+
+`Tools/dictgen/places.py` builds both place outputs from public-domain data:
+Census Gazetteer places and counties, Census population estimates, and USGS
+GNIS communities and natural features. Names are split into words, and words
+that are ordinary English ("Fall", "Pass") or one typo from a common word
+are dropped.
+
+- **In the lexicon:** about 16k notable names the word list lacks
+  ("Snoqualmie", "Puyallup") at a low frequency. They are known, capitalized
+  ("snoqualmie" -> "Snoqualmie") and completed everywhere, but rarely win an
+  autocorrection on their own.
+- **Nearby (opt-in):** `PlaceKit/Resources/us_places.kpl` (~2.3 MB, app
+  bundle only) holds every place word with its location and importance
+  (log10 population). With **Nearby place names** on, the app uses
+  approximate location. With Always access it starts significant-change
+  monitoring, so iOS relaunches it in the background (`AppDelegate` ->
+  `NearbyPlacesUpdater.start()`) after moves of roughly 500 m or more. With
+  While Using access it updates when opened (at most every 15 minutes). It
+  ranks names by importance minus distance / 40 km and writes
+  the top 500 names and weights to the App Group
+  (`SettingsStore.nearbyPlaces`). The keyboard never sees the location. The
+  `SuggestionEngine` boosts those names and also completes and corrects the
+  ones the lexicon lacks.
 
 ## Reliability
 
