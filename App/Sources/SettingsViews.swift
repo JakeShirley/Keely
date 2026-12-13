@@ -17,6 +17,7 @@ struct TypingSettingsView: View {
             Section("Suggestions") {
                 Toggle("Show suggestion strip", isOn: $model.settings.showSuggestions)
                 Toggle("Emoji suggestions", isOn: $model.settings.emojiSuggestions)
+                Toggle("Space after suggestion", isOn: $model.settings.spaceAfterSuggestion)
                 Toggle("Block offensive words", isOn: $model.settings.blockOffensiveWords)
             }
             Section {

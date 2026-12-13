@@ -31,6 +31,11 @@ public final class InputController {
     private var lastShiftTapAt: Date?
     private var manualShift = false
     private var autoSpaceInserted = false
+    /// A word picked from the strip; committing it later skips autocorrect and learning.
+    private var acceptedWord: String?
+    /// The text expected right before the cursor after the pick, so acceptance
+    /// doesn't carry over to another occurrence after the user moves the cursor.
+    private var acceptedContext = ""
     private var documentID: UUID?
 
     static let doubleTapInterval: TimeInterval = 0.35
@@ -89,6 +94,7 @@ public final class InputController {
             document.insertText(text)
             composing.append(TypedKey(text, touch: touch))
             lastAutocorrection = nil
+            acceptedWord = nil
             autoSpaceInserted = false
             if shift == .on { shift = .off }
         } else {
@@ -172,6 +178,7 @@ public final class InputController {
             return
         }
         lastAutocorrection = nil
+        acceptedWord = nil
         autoSpaceInserted = false
         syncComposing()
         let hadSelection = !(document.selectedText ?? "").isEmpty
@@ -191,6 +198,7 @@ public final class InputController {
     public func deleteWords(_ count: Int) {
         deletionPreview = nil
         lastAutocorrection = nil
+        acceptedWord = nil
         autoSpaceInserted = false
         delete(TextContext.deletionLength(words: count, before: document.contextBefore))
         composing = []
@@ -246,6 +254,7 @@ public final class InputController {
         document.adjustTextPosition(byCharacterOffset: offset)
         composing = []
         lastAutocorrection = nil
+        acceptedWord = nil
         autoSpaceInserted = false
         lastSpaceAt = nil
     }
@@ -263,6 +272,7 @@ public final class InputController {
         document.insertText(text)
         composing = []
         lastAutocorrection = nil
+        acceptedWord = nil
         autoSpaceInserted = false
         lastSpaceAt = nil
         updateAutoShift()
@@ -273,18 +283,22 @@ public final class InputController {
         guard strip.slots.indices.contains(index), let item = strip.slots[index] else { return }
         syncComposing()
         let previous = TextContext.previousWord(document.contextBefore)
+        let space = settings.spaceAfterSuggestion ? " " : ""
+        let before = document.contextBefore ?? ""
         switch item.kind {
         case .prediction:
-            if let before = document.contextBefore, let last = before.last, !last.isWhitespace { document.insertText(" ") }
-            document.insertText(item.text + " ")
+            let lead = before.last.map { !$0.isWhitespace } == true ? " " : ""
+            document.insertText(lead + item.text + space)
             if let previous { personal.notePair(previous: previous, next: item.text) }
+            finishPick(word: item.text, context: before + lead + item.text, window: before.count)
         case .emoji:
             let needsSpace = !composing.isEmpty
-            document.insertText((needsSpace ? " " : "") + item.text + " ")
+            document.insertText((needsSpace ? " " : "") + item.text + space)
+            finishPick(word: nil, context: "", window: 0)
         case .typed, .autocorrection, .candidate:
             let word = composingWord
             delete(word.count)
-            document.insertText(item.text + " ")
+            document.insertText(item.text + space)
             if item.kind == .typed {
                 rejected.insert(word.lowercased())
                 personal.learn(word)
@@ -296,13 +310,37 @@ public final class InputController {
                 if let prev { personal.notePair(previous: prev, next: part) }
                 prev = part
             }
+            finishPick(word: item.text, context: before.dropLast(word.count) + item.text, window: before.count)
         }
-        composing = []
         lastAutocorrection = nil
-        autoSpaceInserted = true
         lastSpaceAt = nil
         updateAutoShift()
         changed()
+    }
+
+    /// Without a trailing space, a picked word stays the composing word so the
+    /// next space or punctuation commits it as-is (no autocorrect, no re-learning).
+    private func finishPick(word: String?, context: String, window: Int) {
+        if settings.spaceAfterSuggestion {
+            composing = []
+            acceptedWord = nil
+            autoSpaceInserted = true
+        } else {
+            // Track only the part after any hyphen, since that is what syncComposing
+            // reads back (e.g. "Fi" in "Wi-Fi"). Derived from the pick, not the proxy,
+            // because hosts update the proxy's context asynchronously.
+            let current = word.map { TextContext.currentWord($0) } ?? ""
+            composing = current.map { TypedKey(String($0)) }
+            acceptedWord = word == nil ? nil : current
+            // Never record more than the host just showed us; it may cap the context window.
+            acceptedContext = String(context.suffix(min(32, max(window, current.count))))
+            autoSpaceInserted = false
+        }
+    }
+
+    private func isAccepted(_ word: String) -> Bool {
+        guard let acceptedWord, acceptedWord == word, let before = document.contextBefore else { return false }
+        return before.hasSuffix(acceptedContext)
     }
 
     /// Long-press on a suggestion: never suggest it again.
@@ -337,6 +375,7 @@ public final class InputController {
         lastShiftTapAt = nil
         manualShift = false
         autoSpaceInserted = false
+        acceptedWord = nil
         deletionPreview = nil
         switch document.traits.keyboardType {
         case .numbersAndPunctuation, .numberPad, .decimalPad, .phonePad: page = .numbers
@@ -354,8 +393,10 @@ public final class InputController {
         let word = composingWord
         let previous = TextContext.previousWord(document.contextBefore)
         var final = word
+        let wasAccepted = isAccepted(word)
+        acceptedWord = nil
         lastAutocorrection = nil
-        if !word.isEmpty, canAutocorrect, let engine, !rejected.contains(word.lowercased()) {
+        if !word.isEmpty, !wasAccepted, canAutocorrect, let engine, !rejected.contains(word.lowercased()) {
             let result = engine.suggestions(for: composing, autocorrect: true)
             if let correction = result.autocorrection, correction != word {
                 delete(word.count)
@@ -364,7 +405,7 @@ public final class InputController {
                 lastAutocorrection = (word, correction, delimiter)
             }
         }
-        if !word.isEmpty, document.traits.allowsAutocorrection, let engine {
+        if !word.isEmpty, !wasAccepted, document.traits.allowsAutocorrection, let engine {
             // A split correction ("of the") is learned word by word.
             var prev = previous
             for part in final.split(separator: " ").map(String.init) {
@@ -434,7 +475,7 @@ public final class InputController {
         }
 
         let typed = composingWord
-        let result = engine.suggestions(for: composing, autocorrect: canAutocorrect && !rejected.contains(typed.lowercased()))
+        let result = engine.suggestions(for: composing, autocorrect: canAutocorrect && !isAccepted(typed) && !rejected.contains(typed.lowercased()))
         let center: SuggestionItem
         if let ac = result.autocorrection {
             center = SuggestionItem(ac, kind: .autocorrection)

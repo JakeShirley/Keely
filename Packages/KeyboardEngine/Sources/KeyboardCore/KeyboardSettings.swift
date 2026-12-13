@@ -14,6 +14,8 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
     public var showSuggestions = true
     public var emojiSuggestions = true
     public var blockOffensiveWords = true
+    /// Add a space after a word or emoji picked from the suggestion strip.
+    public var spaceAfterSuggestion = true
     public var characterPreview = true
     public var capsLock = true
     public var doubleSpacePeriod = true
@@ -40,6 +42,7 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         showSuggestions = try c.decodeIfPresent(Bool.self, forKey: .showSuggestions) ?? d.showSuggestions
         emojiSuggestions = try c.decodeIfPresent(Bool.self, forKey: .emojiSuggestions) ?? d.emojiSuggestions
         blockOffensiveWords = try c.decodeIfPresent(Bool.self, forKey: .blockOffensiveWords) ?? d.blockOffensiveWords
+        spaceAfterSuggestion = try c.decodeIfPresent(Bool.self, forKey: .spaceAfterSuggestion) ?? d.spaceAfterSuggestion
         characterPreview = try c.decodeIfPresent(Bool.self, forKey: .characterPreview) ?? d.characterPreview
         capsLock = try c.decodeIfPresent(Bool.self, forKey: .capsLock) ?? d.capsLock
         doubleSpacePeriod = try c.decodeIfPresent(Bool.self, forKey: .doubleSpacePeriod) ?? d.doubleSpacePeriod
