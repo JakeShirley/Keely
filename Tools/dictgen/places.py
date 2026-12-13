@@ -252,7 +252,7 @@ def write_index(path, entries):
     for word, lat, lon, imp, kind in entries:
         out += struct.pack("<hhIBB", round(lat * 100), round(lon * 100), index[word],
                            min(255, round(imp * 36)), kind)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "wb") as f:
         f.write(out)
     return len(words), len(entries), len(out)
