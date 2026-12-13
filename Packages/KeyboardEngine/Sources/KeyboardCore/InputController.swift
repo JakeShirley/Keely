@@ -322,8 +322,10 @@ public final class InputController {
             acceptedWord = nil
             autoSpaceInserted = true
         } else {
-            composing = (word ?? "").map { TypedKey(String($0)) }
-            acceptedWord = word
+            // Mirror what syncComposing will read back, so multi-part picks like "Wi-Fi" stay accepted.
+            let current = word == nil ? "" : TextContext.currentWord(document.contextBefore)
+            composing = current.map { TypedKey(String($0)) }
+            acceptedWord = word == nil ? nil : current
             autoSpaceInserted = false
         }
     }

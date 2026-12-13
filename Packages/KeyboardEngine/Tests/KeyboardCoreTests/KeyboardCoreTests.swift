@@ -253,6 +253,18 @@ final class InputControllerTests: XCTestCase {
         XCTAssertEqual(doc.text, "Hello, teh hello 👋")
     }
 
+    func testSpaceAfterSuggestionOffKeepsHyphenatedPickAccepted() {
+        controller.settings.spaceAfterSuggestion = false
+        for _ in 0 ..< PersonalDictionary.learnThreshold {
+            type("splitpalmette")
+            let idx = controller.strip.slots.firstIndex { $0?.text.contains("-") == true }
+            XCTAssertNotNil(idx, "\(controller.strip.slots)")
+            controller.selectSuggestion(at: idx!)
+            controller.space()
+        }
+        XCTAssertFalse(controller.personal.containsCaseInsensitive("palmette"), "the part after a hyphen is not committed as its own word")
+    }
+
     func testPredictionsAfterSpace() {
         type("thank ")
         XCTAssertTrue(controller.strip.isPrediction)
