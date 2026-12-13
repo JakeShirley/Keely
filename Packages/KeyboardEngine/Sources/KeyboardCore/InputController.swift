@@ -290,11 +290,11 @@ public final class InputController {
             let lead = before.last.map { !$0.isWhitespace } == true ? " " : ""
             document.insertText(lead + item.text + space)
             if let previous { personal.notePair(previous: previous, next: item.text) }
-            finishPick(word: item.text, context: before + lead + item.text)
+            finishPick(word: item.text, context: before + lead + item.text, window: before.count)
         case .emoji:
             let needsSpace = !composing.isEmpty
             document.insertText((needsSpace ? " " : "") + item.text + space)
-            finishPick(word: nil, context: "")
+            finishPick(word: nil, context: "", window: 0)
         case .typed, .autocorrection, .candidate:
             let word = composingWord
             delete(word.count)
@@ -310,7 +310,7 @@ public final class InputController {
                 if let prev { personal.notePair(previous: prev, next: part) }
                 prev = part
             }
-            finishPick(word: item.text, context: before.dropLast(word.count) + item.text)
+            finishPick(word: item.text, context: before.dropLast(word.count) + item.text, window: before.count)
         }
         lastAutocorrection = nil
         lastSpaceAt = nil
@@ -320,7 +320,7 @@ public final class InputController {
 
     /// Without a trailing space, a picked word stays the composing word so the
     /// next space or punctuation commits it as-is (no autocorrect, no re-learning).
-    private func finishPick(word: String?, context: String) {
+    private func finishPick(word: String?, context: String, window: Int) {
         if settings.spaceAfterSuggestion {
             composing = []
             acceptedWord = nil
@@ -332,7 +332,8 @@ public final class InputController {
             let current = word.map { TextContext.currentWord($0) } ?? ""
             composing = current.map { TypedKey(String($0)) }
             acceptedWord = word == nil ? nil : current
-            acceptedContext = String(context.suffix(32))
+            // Never record more than the host just showed us; it may cap the context window.
+            acceptedContext = String(context.suffix(min(32, max(window, current.count))))
             autoSpaceInserted = false
         }
     }

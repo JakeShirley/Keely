@@ -280,6 +280,19 @@ final class InputControllerTests: XCTestCase {
         XCTAssertTrue(controller.personal.contains("palmette"), "the earlier occurrence is committed (and learned) normally")
     }
 
+    func testAcceptedPickSurvivesTruncatedContext() {
+        controller.settings.spaceAfterSuggestion = false
+        doc.contextLimit = 20
+        for _ in 0 ..< PersonalDictionary.learnThreshold {
+            type("we will study splitpalmette")
+            let idx = controller.strip.slots.firstIndex { $0?.text.contains("-") == true }
+            XCTAssertNotNil(idx, "\(controller.strip.slots)")
+            controller.selectSuggestion(at: idx!)
+            controller.space()
+        }
+        XCTAssertFalse(controller.personal.containsCaseInsensitive("palmette"))
+    }
+
     func testPredictionsAfterSpace() {
         type("thank ")
         XCTAssertTrue(controller.strip.isPrediction)
