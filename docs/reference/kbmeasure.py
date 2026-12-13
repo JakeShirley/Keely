@@ -3,7 +3,7 @@ import os; D=os.path.dirname(os.path.abspath(__file__))+'/'
 im=Image.open(D+'IMG_0240.PNG').convert('RGB'); W,H=im.size
 hx=lambda p:'#%02X%02X%02X'%p
 pts={'kb_bg_strip':(300,1260),'kb_bg_between_rows':(700,1435),'kb_bg_bottom':(700,1980),'key_num':(60,1300),'key_sym_row3':(330,1650),
-'key_hash':(60,1640),'key_ABC':(60,1820),'space':(760,1860),'return':(1100,1830),'backspace_key':(1235,1640),'text_white':(90,1352),'Gbtn_bg':(70,1180),'divider':(586,1200),'host_bg':(700,1080)}
+'key_hash':(60,1640),'key_ABC':(60,1820),'space':(760,1860),'return':(1100,1830),'backspace_key':(1235,1640),'text_white':(90,1352),'menu_btn_bg':(70,1180),'divider':(586,1200),'host_bg':(700,1080)}
 for k,(x,y) in pts.items(): print(k,(x,y),hx(im.getpixel((x,y))))
 def runs(line):
     out=[];prev=None;start=0

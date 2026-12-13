@@ -70,7 +70,7 @@ Phone portrait. Measured on Duo, with ratios applied to the actual view width.
 | Corner radius | 5 pt | M |
 | Toolbar height | 56 pt (50 pt when width < 380) | M/V |
 | Bottom padding inside the view | 6 pt | V |
-| Letter font | SF 24 pt regular (the reference uses Google Sans; we deliberately use the system font) | A |
+| Letter font | SF 24 pt regular (system font) | A |
 | Function label font | SF 16 pt medium | A |
 
 Phone landscape: key 33 pt, row gap 5, toolbar 38, gap 6, margin 2% (**A**,

@@ -1,7 +1,7 @@
 import XCTest
 
 /// Typing-accuracy benchmark for comparing keyboards on a real device
-/// (Keely vs. Gboard). Every tap lands at a key's center plus a seeded random
+/// (Keely vs. another keyboard). Every tap lands at a key's center plus a seeded random
 /// offset that models finger scatter, so each keyboard receives the exact same
 /// touches. Measures word accuracy and character error rate of the final text
 /// (autocorrect included) and records the key geometry.
@@ -12,7 +12,7 @@ final class TypingBenchmarkUITests: XCTestCase {
     struct Condition { let name: String; let sigmaX: Double; let sigmaY: Double; let biasY: Double }
 
     /// Scatter in points, independent of key size: keyboards expose different
-    /// accessibility frames (Gboard reports gap-inclusive hit areas, Keely the
+    /// accessibility frames (some report gap-inclusive hit areas, Keely the
     /// visible key), so size-relative scatter would penalize larger frames.
     /// "realistic" ≈ 1.2 mm spread on a 3x phone, landing slightly low, in line
     /// with published thumb-typing touch studies.
@@ -130,7 +130,7 @@ final class TypingBenchmarkUITests: XCTestCase {
             let pitch = keys["b"]!.minY - keys["g"]!.minY
             return CGRect(x: c.minX, y: b.minY + pitch, width: m.maxX - c.minX, height: b.height)
         }()
-        return Keyboard(name: isKeely ? "Keely" : "Other (Gboard?)", keys: keys, space: sp,
+        return Keyboard(name: isKeely ? "Keely" : "Other", keys: keys, space: sp,
                         returnKey: ret.map { $0.offsetBy(dx: dx, dy: dy) })
     }
 

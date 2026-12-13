@@ -75,9 +75,12 @@ and shipped prebuilt**, never compiled on device:
 Mapping it at keyboard launch takes milliseconds. On-device compiling cost
 1.5 s and a ~23 MB transient spike, too close to the jetsam limit.
 
-## Reference keyboard bug → mitigation
+## Reliability
 
-| Reference keyboard problem | Mitigation | Where |
+Third-party keyboards on modern iOS commonly fail in the ways below. Each has
+a specific mitigation.
+
+| Failure mode | Mitigation | Where |
 |---|---|---|
 | Keyboard dies and reverts to the Apple keyboard (jetsam) | Memory-mapped dictionary; CALayer keys; GIF frames decoded incrementally (`CGAnimateImageDataWithBlock`); bounded caches (6 MB GIF bytes); panels created lazily and released on disappear or memory warning; 40 MB budget test (`test0ColdEngineLoadStaysWithinMemoryBudget`: about 1.7 MB added for a cold start) | `Lexicon`, `PanelViews.swift`, `KeyboardViewController.didReceiveMemoryWarning` |
 | Launch lag | Keys render immediately; the prebuilt lexicon is memory-mapped and emoji data loads on a background queue | `loadEngineInBackground`, `LexiconStore` |

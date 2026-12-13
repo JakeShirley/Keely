@@ -13,8 +13,8 @@
 
 ## Branding
 
-- [x] No Google or Gboard name, logo or assets. The toolbar has no equivalent of the "G" button; no Emoji Kitchen.
-- [x] **Product name:** Keely (`Config/Branding.xcconfig`; see README › Renaming).
+- [x] No third-party names, logos or assets.
+- [x] **Product name:** Keely (`Config/Branding.xcconfig`).
 - [ ] Final app icon. The current icon (`Tools/icon/make_icon.py`) is an original placeholder.
 - [ ] Trademark search for the chosen name.
 
