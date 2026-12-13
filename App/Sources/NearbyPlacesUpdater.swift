@@ -1,3 +1,4 @@
+import Combine
 import CoreLocation
 import KeyboardCore
 import PlaceKit
@@ -33,6 +34,8 @@ final class NearbyPlacesUpdater: NSObject, ObservableObject, CLLocationManagerDe
     private let store: SettingsStore?
     private var enabled = false
     private var monitoring = false
+    /// Bumped per location fix so a slower, older ranking can't overwrite a newer one.
+    private var generation = 0
     /// Opening the app again within this interval reuses the last list.
     static let refreshInterval: TimeInterval = 15 * 60
 
@@ -92,10 +95,12 @@ final class NearbyPlacesUpdater: NSObject, ObservableObject, CLLocationManagerDe
         // A background relaunch gets only a few seconds; finish the write.
         let task = UIApplication.shared.beginBackgroundTask(withName: "NearbyPlaces")
         defer { if task != .invalid { UIApplication.shared.endBackgroundTask(task) } }
+        generation += 1
+        let current = generation
         let places = await Task.detached(priority: .utility) {
             PlaceIndex.bundled()?.nearby(latitude: latitude, longitude: longitude)
         }.value
-        guard enabled else { return }
+        guard enabled, current == generation else { return }
         guard let places else { status = .failed; return }
         store?.saveNearbyPlaces(places)
         status = .updated(count: places.places.count, at: places.updated ?? Date())

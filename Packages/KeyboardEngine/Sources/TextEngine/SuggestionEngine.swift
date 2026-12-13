@@ -198,7 +198,7 @@ public final class SuggestionEngine {
             if !sameLetters.isEmpty, !sameLetters.contains(typed), let fixed = sameLetters.first {
                 return fixed
             }
-            if sameLetters.isEmpty, let place = nearby.entry(lowercased: typed), place.word != typed {
+            if sameLetters.isEmpty, let place = nearby.entry(lowercased: typed), place.word != typed, !personal.isForgotten(place.word) {
                 return place.word
             }
             // Contraction fix only when the apostrophe-less form is rare by comparison ("cant" -> "can't"), never between two real words ("its" / "it's").

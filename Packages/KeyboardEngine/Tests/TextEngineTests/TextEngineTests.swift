@@ -153,6 +153,9 @@ final class AutocorrectTests: XCTestCase {
         XCTAssertTrue(e.suggestions(for: keys("Zorb")).candidates.contains("Zorbleton"))
         // Everyday words still win.
         XCTAssertEqual(e.suggestions(for: keys("teh")).autocorrection, "the")
+        e.personal.forget("Zorbleton")
+        XCTAssertNil(e.suggestions(for: keys("zorbleton")).autocorrection)
+        XCTAssertFalse(e.suggestions(for: keys("Zorb")).candidates.contains("Zorbleton"))
         e.nearbyPlaces = .empty
         XCTAssertFalse(e.isKnown("Zorbleton"))
     }
