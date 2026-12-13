@@ -79,6 +79,7 @@ final class NearbyPlacesUpdater: NSObject, ObservableObject, CLLocationManagerDe
             // background location event.
             manager.requestAlwaysAuthorization()
         case .denied, .restricted:
+            generation += 1 // drop any ranking started before access was revoked
             status = .denied
         default:
             if !monitoring, CLLocationManager.significantLocationChangeMonitoringAvailable() {
