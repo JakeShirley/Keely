@@ -39,7 +39,8 @@ and a clipboard manager.
 Typing, autocorrect, emoji, themes and settings work entirely on device,
 without Full Access or a network connection, and Keely has no analytics of its
 own. Nearby place names (off by default) use your approximate location in the
-app only; the keyboard receives just a list of names. GIFs are the exception: searching and copying GIFs needs Full Access,
+app, in the background with Always access; the keyboard receives just a list
+of names. GIFs are the exception: searching and copying GIFs needs Full Access,
 search terms are sent to GIPHY, and copying a GIF sends GIPHY's share ping.
 
 ## Requirements

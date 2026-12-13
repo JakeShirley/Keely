@@ -115,9 +115,12 @@ are dropped.
   autocorrection on their own.
 - **Nearby (opt-in):** `PlaceKit/Resources/us_places.kpl` (~2.3 MB, app
   bundle only) holds every place word with its location and importance
-  (log10 population). With **Nearby place names** on, the app requests
-  approximate, while-in-use location when it opens (at most every 15
-  minutes). It ranks names by importance minus distance / 40 km and writes
+  (log10 population). With **Nearby place names** on, the app uses
+  approximate location. With Always access it starts significant-change
+  monitoring, so iOS relaunches it in the background (`AppDelegate` ->
+  `NearbyPlacesUpdater.start()`) after moves of roughly 500 m or more. With
+  While Using access it updates when opened (at most every 15 minutes). It
+  ranks names by importance minus distance / 40 km and writes
   the top 500 names and weights to the App Group
   (`SettingsStore.nearbyPlaces`). The keyboard never sees the location. The
   `SuggestionEngine` boosts those names and also completes and corrects the

@@ -5,6 +5,7 @@ import Theming
 
 @main
 struct ContainerApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = AppModel()
 
     var body: some Scene {
@@ -19,6 +20,16 @@ struct ContainerApp: App {
             .environmentObject(model)
             .tint(Color(red: 0x53 / 255, green: 0x83 / 255, blue: 0xEC / 255))
         }
+    }
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // Also runs when iOS relaunches the app in the background for a
+        // significant location change, before (or without) any UI.
+        MainActor.assumeIsolated { NearbyPlacesUpdater.shared.start() }
+        return true
     }
 }
 
@@ -52,8 +63,7 @@ final class AppModel: ObservableObject {
         settings = store?.load() ?? KeyboardSettings()
         selection = themeStore?.selection ?? ThemeSelection()
         customThemes = themeStore?.customThemes ?? []
-        nearbyPlaces = NearbyPlacesUpdater(store: store)
-        nearbyPlaces.setEnabled(settings.nearbyPlaceNames)
+        nearbyPlaces = .shared
         refreshKeyboardStatus()
         // QA/UI tests: start the keyboard with an empty personal dictionary.
         if Self.launchArgument("-resetKeyboardData") { clearDictionary() }

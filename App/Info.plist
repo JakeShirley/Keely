@@ -28,6 +28,8 @@
 	<string>$(PRODUCT_DISPLAY_NAME)</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>With Always, the nearby names update in the background as you travel, without opening the app. Only your approximate location is used, and it stays on this device.</string>
 	<key>NSLocationDefaultAccuracyReduced</key>
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
