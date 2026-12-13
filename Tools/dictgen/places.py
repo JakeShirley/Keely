@@ -22,6 +22,7 @@ Two outputs:
     importance, used by the app to boost names near the user.
 """
 
+import csv
 import math
 import os
 import re
@@ -97,11 +98,10 @@ def tokens(name):
 def read_populations(path):
     """(state fips, place or county fips, kind) -> population."""
     pops = {}
-    with open(path, encoding="latin-1") as f:
-        header = f.readline().strip().split(",")
-        col = {h: i for i, h in enumerate(header)}
-        for line in f:
-            r = line.rstrip("\n").split(",")
+    with open(path, encoding="latin-1", newline="") as f:
+        rows = csv.reader(f)
+        col = {h: i for i, h in enumerate(next(rows))}
+        for r in rows:
             try:
                 pop = int(r[col["POPESTIMATE2024"]])
             except ValueError:

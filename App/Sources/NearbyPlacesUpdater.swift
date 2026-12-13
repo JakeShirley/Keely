@@ -60,6 +60,7 @@ final class NearbyPlacesUpdater: NSObject, ObservableObject, CLLocationManagerDe
             }
             refresh()
         } else {
+            generation += 1 // drop any ranking still in flight
             if monitoring { manager.stopMonitoringSignificantLocationChanges() }
             monitoring = false
             store?.saveNearbyPlaces(.empty)
