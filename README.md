@@ -35,9 +35,10 @@ and a clipboard manager.
 
 ## Privacy
 
-Nothing you type leaves your device, and there is no analytics. Typing,
-autocorrect, emoji, themes and settings work without Full Access or a network
-connection. Only GIF search needs Full Access, and the GIF panel explains why.
+Typing, autocorrect, emoji, themes and settings work entirely on device,
+without Full Access or a network connection, and Keely has no analytics of its
+own. GIFs are the exception: searching and copying GIFs needs Full Access,
+search terms are sent to GIPHY, and copying a GIF sends GIPHY's share ping.
 
 ## Requirements
 
