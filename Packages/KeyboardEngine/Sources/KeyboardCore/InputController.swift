@@ -33,6 +33,9 @@ public final class InputController {
     private var autoSpaceInserted = false
     /// A word picked from the strip; committing it later skips autocorrect and learning.
     private var acceptedWord: String?
+    /// The text expected right before the cursor after the pick, so acceptance
+    /// doesn't carry over to another occurrence after the user moves the cursor.
+    private var acceptedContext = ""
     private var documentID: UUID?
 
     static let doubleTapInterval: TimeInterval = 0.35
@@ -281,16 +284,17 @@ public final class InputController {
         syncComposing()
         let previous = TextContext.previousWord(document.contextBefore)
         let space = settings.spaceAfterSuggestion ? " " : ""
+        let before = document.contextBefore ?? ""
         switch item.kind {
         case .prediction:
-            if let before = document.contextBefore, let last = before.last, !last.isWhitespace { document.insertText(" ") }
-            document.insertText(item.text + space)
+            let lead = before.last.map { !$0.isWhitespace } == true ? " " : ""
+            document.insertText(lead + item.text + space)
             if let previous { personal.notePair(previous: previous, next: item.text) }
-            finishPick(word: item.text)
+            finishPick(word: item.text, context: before + lead + item.text)
         case .emoji:
             let needsSpace = !composing.isEmpty
             document.insertText((needsSpace ? " " : "") + item.text + space)
-            finishPick(word: nil)
+            finishPick(word: nil, context: "")
         case .typed, .autocorrection, .candidate:
             let word = composingWord
             delete(word.count)
@@ -306,7 +310,7 @@ public final class InputController {
                 if let prev { personal.notePair(previous: prev, next: part) }
                 prev = part
             }
-            finishPick(word: item.text)
+            finishPick(word: item.text, context: before.dropLast(word.count) + item.text)
         }
         lastAutocorrection = nil
         lastSpaceAt = nil
@@ -316,7 +320,7 @@ public final class InputController {
 
     /// Without a trailing space, a picked word stays the composing word so the
     /// next space or punctuation commits it as-is (no autocorrect, no re-learning).
-    private func finishPick(word: String?) {
+    private func finishPick(word: String?, context: String) {
         if settings.spaceAfterSuggestion {
             composing = []
             acceptedWord = nil
@@ -328,8 +332,14 @@ public final class InputController {
             let current = word.map { TextContext.currentWord($0) } ?? ""
             composing = current.map { TypedKey(String($0)) }
             acceptedWord = word == nil ? nil : current
+            acceptedContext = String(context.suffix(32))
             autoSpaceInserted = false
         }
+    }
+
+    private func isAccepted(_ word: String) -> Bool {
+        guard let acceptedWord, acceptedWord == word, let before = document.contextBefore else { return false }
+        return before.hasSuffix(acceptedContext)
     }
 
     /// Long-press on a suggestion: never suggest it again.
@@ -382,7 +392,7 @@ public final class InputController {
         let word = composingWord
         let previous = TextContext.previousWord(document.contextBefore)
         var final = word
-        let wasAccepted = acceptedWord == word
+        let wasAccepted = isAccepted(word)
         acceptedWord = nil
         lastAutocorrection = nil
         if !word.isEmpty, !wasAccepted, canAutocorrect, let engine, !rejected.contains(word.lowercased()) {
@@ -464,7 +474,7 @@ public final class InputController {
         }
 
         let typed = composingWord
-        let result = engine.suggestions(for: composing, autocorrect: canAutocorrect && typed != acceptedWord && !rejected.contains(typed.lowercased()))
+        let result = engine.suggestions(for: composing, autocorrect: canAutocorrect && !isAccepted(typed) && !rejected.contains(typed.lowercased()))
         let center: SuggestionItem
         if let ac = result.autocorrection {
             center = SuggestionItem(ac, kind: .autocorrection)

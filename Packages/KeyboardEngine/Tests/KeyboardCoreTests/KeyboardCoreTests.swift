@@ -265,6 +265,21 @@ final class InputControllerTests: XCTestCase {
         XCTAssertFalse(controller.personal.containsCaseInsensitive("palmette"), "the part after a hyphen is not committed as its own word")
     }
 
+    func testAcceptedPickDoesNotCoverAnotherOccurrence() {
+        controller.settings.spaceAfterSuggestion = false
+        controller.settings.autoCapitalization = false
+        controller.textDidChange()
+        type("palmette and splitpalmette")
+        let idx = controller.strip.slots.firstIndex { $0?.text.contains("-") == true }
+        XCTAssertNotNil(idx, "\(controller.strip.slots)")
+        controller.selectSuggestion(at: idx!)
+        // Tap back to just after the first, unpicked "palmette".
+        doc.adjustTextPosition(byCharacterOffset: -" and split-palmette".count)
+        controller.textDidChange()
+        controller.space()
+        XCTAssertTrue(controller.personal.contains("palmette"), "the earlier occurrence is committed (and learned) normally")
+    }
+
     func testPredictionsAfterSpace() {
         type("thank ")
         XCTAssertTrue(controller.strip.isPrediction)
