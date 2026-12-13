@@ -348,7 +348,9 @@ public final class SuggestionEngine {
     func splitCandidates(_ input: Input, typed: String) -> [Split] {
         let bytes = input.bytes
         let n = bytes.count
-        guard n >= 3, typed.unicodeScalars.count == n, typed.unicodeScalars.allSatisfy({ $0.isASCII && $0.properties.isAlphabetic }) else { return [] }
+        // Apostrophes fold away, so "don'tknow" splits like "dontknow".
+        let letters = typed.unicodeScalars.filter { $0 != "'" && $0 != "\u{2019}" && $0 != "\u{2018}" }
+        guard n >= 3, letters.count == n, letters.allSatisfy({ $0.isASCII && $0.properties.isAlphabetic }) else { return [] }
         var out: [Split] = []
         func add(_ left: ArraySlice<UInt8>, _ right: ArraySlice<UInt8>, cost: Double) {
             guard let a = splitPart(left), let b = splitPart(right) else { return }
@@ -357,7 +359,9 @@ public final class SuggestionEngine {
             if lexicon.bigrams(after: String(decoding: left, as: UTF8.self)).contains(where: { LexiconKey.fold($0.word) == rightKey }) {
                 score += tuning.splitBigramBonus
             }
-            out.append(Split(phrase: a.word + " " + b.word, score: score, cost: cost))
+            let phrase = a.word + " " + b.word
+            if personal.isForgotten(phrase) { return }
+            out.append(Split(phrase: phrase, score: score, cost: cost))
         }
         for k in 1 ..< n {
             add(bytes[..<k], bytes[k...], cost: tuning.missedSpaceCost)

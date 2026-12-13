@@ -98,12 +98,24 @@ final class AutocorrectTests: XCTestCase {
     }
 
     func testSpaceHitDependsOnTouchPosition() {
-        // "h" is two rows above the space bar: only a touch near its bottom edge reads as a space.
-        let far = keys("thishis")
-        XCTAssertNotEqual(engine.suggestions(for: far).autocorrection, "this is")
-        var near = far
-        near[4].touch = TouchOffset(dx: 0, dy: 1.4)
-        XCTAssertEqual(engine.suggestions(for: near).autocorrection, "this is")
+        // Only bottom-row letters border the space bar; a touch on the far edge of the key is not a space.
+        var low = keys("thisnis")
+        low[4].touch = TouchOffset(dx: 0, dy: 0.45)
+        XCTAssertEqual(engine.suggestions(for: low).autocorrection, "this is")
+        var high = low
+        high[4].touch = TouchOffset(dx: 0, dy: -0.45)
+        XCTAssertNotEqual(engine.suggestions(for: high).autocorrection, "this is")
+        XCTAssertNotEqual(corrected("thishis"), "this is", "home-row letters are never read as a space")
+    }
+
+    func testSplitsAcceptTypedApostrophesAndRespectForgetting() {
+        XCTAssertEqual(corrected("don'tknow"), "don't know")
+        XCTAssertEqual(corrected("don\u{2019}tknow"), "don't know")
+        let personal = PersonalDictionary(fileURL: nil)
+        personal.forget("This is")
+        let e = TestLexicon.engine(personal: personal)
+        XCTAssertFalse(e.suggestions(for: keys("thisnis")).candidates.contains("this is"))
+        XCTAssertNotEqual(e.suggestions(for: keys("thisnis")).autocorrection, "this is")
     }
 
     func testApostropheAndCapitalizationFixes() {
