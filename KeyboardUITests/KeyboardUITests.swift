@@ -151,4 +151,25 @@ final class KeyboardUITests: XCTestCase {
         pizza.tap()
         XCTAssertTrue(fieldValue.contains("🍕"))
     }
+
+    /// The search text is shared by the emoji and GIF tabs.
+    func testSearchTextSurvivesTabSwitch() {
+        key("emoji").tap()
+        let search = app.staticTexts["Search emoji"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 2))
+        search.tap()
+        type("pizza")
+        app.buttons["Back"].tap()
+        app.buttons["GIFs tab"].tap()
+        let query = app.staticTexts["pizza"].firstMatch
+        XCTAssertTrue(query.waitForExistence(timeout: 2), "GIF search field keeps the text")
+        app.buttons["Emoji tab"].tap()
+        XCTAssertTrue(query.waitForExistence(timeout: 2), "emoji search field keeps the text")
+        query.tap()
+        XCTAssertTrue(searchResult("🍕").waitForExistence(timeout: 2))
+        app.buttons["Back"].tap()
+        app.buttons["Letters"].tap()
+        key("emoji").tap()
+        XCTAssertTrue(app.staticTexts["Search emoji"].firstMatch.waitForExistence(timeout: 2), "leaving the panels clears it")
+    }
 }

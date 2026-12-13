@@ -191,7 +191,9 @@ final class KeyboardViewController: UIInputViewController {
     private var computed = ComputedLayout.empty
     private var lastRenderSignature: RenderSignature?
     private var mode: Mode = .keyboard
+    /// Shared by emoji and GIF search so switching tabs keeps the text.
     private var searchQuery = ""
+    private var panelQuery: String { searchQuery.trimmingCharacters(in: .whitespaces) }
     private let feedback = KeyFeedback()
     private var emojiStore: EmojiStore?
     private let localDefaults = UserDefaults.standard
@@ -539,6 +541,7 @@ final class KeyboardViewController: UIInputViewController {
     private func setMode(_ m: Mode) {
         guard m != mode else { return }
         if m == .emoji || m == .emojiSearch, emojiStore == nil { emojiStore = EmojiStore.bundled() }
+        let from = mode
         mode = m
         switch m {
         case .emoji:
@@ -551,15 +554,19 @@ final class KeyboardViewController: UIInputViewController {
             } else {
                 emojiPanel?.reload()
             }
+            emojiPanel?.searchField.text = panelQuery
             tabBar.selected = .emoji
         case .gif:
-            if gifPanel == nil {
+            if let p = gifPanel {
+                // Re-run a query just typed in GIF search even if unchanged.
+                p.setQuery(panelQuery, force: from == .gifSearch && !panelQuery.isEmpty)
+            } else {
                 let p = GifPanelView(provider: gifProvider, cache: gifCache, recents: gifRecents, hasFullAccess: hasFullAccess)
                 p.delegate = self
                 p.apply(theme: theme)
                 content.insertSubview(p, belowSubview: tabBar)
                 gifPanel = p
-                p.start()
+                p.start(query: panelQuery)
             }
             tabBar.selected = .gif
         case .emoticons:
@@ -572,14 +579,15 @@ final class KeyboardViewController: UIInputViewController {
             }
             tabBar.selected = .emoticons
         case .emojiSearch, .gifSearch:
-            searchQuery = ""
             searchHeader.field.placeholder = m == .emojiSearch ? "Search emoji" : "Search GIFs"
-            searchHeader.setQuery("")
+            searchHeader.setQuery(searchQuery)
             searchHeader.field.isEditing = true
             updateSearchResults()
             controller.setPage(.letters)
         case .keyboard:
-            break
+            // The query is shared across the emoji and GIF tabs, but leaving
+            // the panels starts the next search fresh.
+            searchQuery = ""
         }
         lastRenderSignature = nil
         render()
@@ -616,13 +624,7 @@ final class KeyboardViewController: UIInputViewController {
         case .space: searchQuery += " "
         case .backspace: if !searchQuery.isEmpty { searchQuery.removeLast() }
         case .returnKey:
-            if mode == .gifSearch {
-                let q = searchQuery.trimmingCharacters(in: .whitespaces)
-                setMode(.gif)
-                if !q.isEmpty { gifPanel?.search(q) }
-            } else {
-                setMode(.emoji)
-            }
+            setMode(mode == .gifSearch ? .gif : .emoji)
             return
         case .page(let p): controller.setPage(p); return
         case .shift, .globe: return
@@ -637,7 +639,7 @@ final class KeyboardViewController: UIInputViewController {
     /// other skin tones (like the reference keyboard).
     private func updateSearchResults() {
         guard mode == .emojiSearch, let store = emojiStore else { return }
-        let query = searchQuery.trimmingCharacters(in: .whitespaces)
+        let query = panelQuery
         var out: [String] = []
         if query.isEmpty {
             out = emojiRecents.recents
