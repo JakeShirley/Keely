@@ -134,6 +134,29 @@ final class AutocorrectTests: XCTestCase {
         XCTAssertTrue(e.suggestions(for: keys("Zorb")).candidates.contains("Zorbly"))
     }
 
+    func testPlaceNamesAreKnownAndCapitalized() {
+        XCTAssertTrue(engine.isKnown("Snoqualmie"))
+        XCTAssertEqual(corrected("snoqualmie"), "Snoqualmie")
+        XCTAssertEqual(corrected("puyallup"), "Puyallup")
+        XCTAssertTrue(engine.suggestions(for: keys("Snoqual")).candidates.contains("Snoqualmie"))
+    }
+
+    func testNearbyPlacesAreBoosted() {
+        let e = TestLexicon.engine()
+        XCTAssertNotEqual(e.suggestions(for: keys("snoqualmei")).autocorrection, "Snoqualmie")
+        e.nearbyPlaces = NearbyPlaces(places: [.init(word: "Snoqualmie", weight: 0.6), .init(word: "Zorbleton", weight: 0.3)])
+        XCTAssertEqual(e.suggestions(for: keys("snoqualmei")).autocorrection, "Snoqualmie")
+        // Names missing from the lexicon are known, completed and corrected too.
+        XCTAssertTrue(e.isKnown("Zorbleton"))
+        XCTAssertEqual(e.suggestions(for: keys("zorbleton")).autocorrection, "Zorbleton")
+        XCTAssertEqual(e.suggestions(for: keys("Zorbletn")).autocorrection, "Zorbleton")
+        XCTAssertTrue(e.suggestions(for: keys("Zorb")).candidates.contains("Zorbleton"))
+        // Everyday words still win.
+        XCTAssertEqual(e.suggestions(for: keys("teh")).autocorrection, "the")
+        e.nearbyPlaces = .empty
+        XCTAssertFalse(e.isKnown("Zorbleton"))
+    }
+
     func testForgottenWordsAreNotSuggested() {
         let personal = PersonalDictionary(fileURL: nil)
         personal.forget("hello")
@@ -154,6 +177,12 @@ final class AutocorrectTests: XCTestCase {
 
     func testSuggestionLatencyIsInteractive() {
         let words = ["teh", "helo", "becuase", "somthing", "definately", "tomorow", "beautful", "probly"]
+        // Worst case for the nearby layer: a full list of names the lexicon lacks.
+        var rng = SystemRandomNumberGenerator()
+        let engine = TestLexicon.engine()
+        engine.nearbyPlaces = NearbyPlaces(places: (0 ..< 500).map { _ in
+            .init(word: "Q" + String((0 ..< Int.random(in: 4 ... 10, using: &rng)).map { _ in "abcdefghijklmnopqrstuvwxyz".randomElement(using: &rng)! }), weight: 0.5)
+        })
         // Wall-clock timing on shared CI runners is noisy, so judge the fastest pass.
         var perCall = Double.infinity
         for _ in 0 ..< 5 {

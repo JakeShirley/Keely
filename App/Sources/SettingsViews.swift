@@ -20,6 +20,16 @@ struct TypingSettingsView: View {
                 Toggle("Block offensive words", isOn: $model.settings.blockOffensiveWords)
             }
             Section {
+                Toggle("Nearby place names", isOn: $model.settings.nearbyPlaceNames)
+                if model.settings.nearbyPlaceNames {
+                    NearbyPlacesStatusRow(updater: model.nearbyPlaces)
+                }
+            } header: {
+                Text("Places")
+            } footer: {
+                Text("Town, river and mountain names across the US are always included. This also favors the ones around you, using your approximate location while \(model.displayName) is open. The keyboard only receives the list of names.")
+            }
+            Section {
                 Button("Clear my dictionary", role: .destructive) { confirmClear = true }
             } header: {
                 Text("Learned words")
@@ -36,6 +46,41 @@ struct TypingSettingsView: View {
                 model.clearDictionary()
                 cleared = true
             }
+        }
+    }
+}
+
+private struct NearbyPlacesStatusRow: View {
+    @ObservedObject var updater: NearbyPlacesUpdater
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        switch updater.status {
+        case .off:
+            EmptyView()
+        case .needsPermission:
+            Text("Waiting for location permission…").foregroundStyle(.secondary)
+        case .denied:
+            Button("Allow location access in Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            }
+        case .locating:
+            HStack {
+                Text("Finding places near you…").foregroundStyle(.secondary)
+                Spacer()
+                ProgressView()
+            }
+        case let .updated(count, at):
+            Button {
+                updater.refresh(force: true)
+            } label: {
+                LabeledContent("\(count) names near you") {
+                    Text("Updated \(at, format: .relative(presentation: .named))")
+                }
+            }
+            .foregroundStyle(.primary)
+        case .failed:
+            Button("Couldn't find your location. Try again") { updater.refresh(force: true) }
         }
     }
 }
@@ -115,6 +160,7 @@ struct PrivacyView: View {
             Section {
                 Label("Everything you type is processed on your device.", systemImage: "iphone")
                 Label("Learned words stay in the keyboard's own storage, and you can clear them in Typing settings.", systemImage: "internaldrive")
+                Label("Nearby place names (off by default) use your approximate location in the app only. The keyboard never gets your location, just a list of names.", systemImage: "location")
                 Label("No analytics, no advertising SDK and no account.", systemImage: "eye.slash")
             } header: {
                 Text("On your device")

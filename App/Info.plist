@@ -28,6 +28,10 @@
 	<string>$(PRODUCT_DISPLAY_NAME)</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
+	<key>NSLocationDefaultAccuracyReduced</key>
+	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Your approximate location is used to suggest names of nearby towns, rivers and mountains while you type. It stays on this device, and the keyboard only receives the list of names.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

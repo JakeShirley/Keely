@@ -30,7 +30,7 @@ test-sim: project   ## Hosted + UI tests on $(SIM) (run `make sim` once; UI test
 demo:               ## Record the scripted feature tour on $(SIM) to .build/demo (video + screenshots in demo.xcresult)
 	Tools/record_demo.sh "$(SIM)" .build/demo
 
-data:               ## Regenerate dictionary and emoji data (downloads the Helium314 word list / Unicode / CLDR)
+data:               ## Regenerate dictionary, place and emoji data (downloads Helium314 / Census / USGS GNIS / Unicode / CLDR)
 	python3 Tools/dictgen/build_dictionary.py
 	python3 Tools/emojigen/build_emoji.py
 

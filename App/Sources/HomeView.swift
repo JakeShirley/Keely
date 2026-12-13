@@ -94,7 +94,10 @@ struct HomeView: View {
         }
         .onAppear(perform: presentOnboardingIfNeeded)
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { model.refreshKeyboardStatus() }
+            if phase == .active {
+                model.refreshKeyboardStatus()
+                model.nearbyPlaces.refresh()
+            }
         }
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingView { tryIt in

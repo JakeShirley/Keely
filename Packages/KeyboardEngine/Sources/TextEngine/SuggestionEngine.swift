@@ -51,6 +51,15 @@ public final class SuggestionEngine {
     public var tuning = Tuning()
     public var blocklist: Set<String>
     public var blockOffensive = true
+    /// Place names near the user (opt-in, written by the app), boosted so
+    /// they complete and autocorrect like everyday words.
+    public var nearbyPlaces = NearbyPlaces.empty {
+        didSet {
+            guard nearbyPlaces != oldValue else { return }
+            nearby = NearbyWords(nearbyPlaces, lexicon: lexicon)
+        }
+    }
+    private var nearby = NearbyWords.empty
 
     public init(lexicon: Lexicon, personal: PersonalDictionary, blocklist: Set<String> = [], geometry: KeyGeometry = .qwerty) {
         self.lexicon = lexicon
@@ -64,6 +73,7 @@ public final class SuggestionEngine {
     public func isKnown(_ word: String) -> Bool {
         if personal.contains(word) { return true }
         let lower = word.lowercased()
+        if nearby.entry(lowercased: lower) != nil { return true }
         return lexicon.exactMatches(LexiconKey.fold(word)).contains { lexicon.word(at: $0).lowercased() == lower }
     }
 
@@ -80,6 +90,8 @@ public final class SuggestionEngine {
         func consider(_ word: String, freq: Int, cost: Double, completion: Bool) {
             if personal.isForgotten(word) { return }
             if isBlocked(word), word.lowercased() != typed.lowercased() { return }
+            var freq = freq
+            if !nearby.isEmpty, let place = nearby.entry(lowercased: word.lowercased()) { freq = max(freq, place.freq) }
             var score = log(Double(max(1, freq))) - tuning.costWeight * cost
             if completion { score -= tuning.completionPenaltyPerChar * Double(max(0, word.count - typed.count)) }
             if let existing = scored[word], existing.score >= score { return }
@@ -93,6 +105,18 @@ public final class SuggestionEngine {
         for (range, cost) in search.completionRanges {
             for entry in lexicon.topEntries(in: range, limit: 4) where lexicon.keyLength(entry) > input.bytes.count {
                 consider(lexicon.word(at: entry), freq: lexicon.frequency(at: entry), cost: cost, completion: true)
+            }
+        }
+        if !nearby.isEmpty {
+            // The lexicon's top-4 completions can miss a small nearby place,
+            // and places missing from the lexicon need their own edit check.
+            for place in nearby.withPrefix(input.bytes) where place.key.count > input.bytes.count {
+                consider(place.word, freq: place.freq, cost: 0, completion: true)
+            }
+            for place in nearby.entries where !place.inLexicon {
+                if let cost = editCost(input, place.key, budget: tuning.searchBudget(input.bytes.count)) {
+                    consider(place.word, freq: place.freq, cost: cost, completion: false)
+                }
             }
         }
         for (word, count) in personal.words {
@@ -173,6 +197,9 @@ public final class SuggestionEngine {
             let sameLetters = entries.map { lexicon.word(at: $0) }.filter { $0.lowercased() == typed }
             if !sameLetters.isEmpty, !sameLetters.contains(typed), let fixed = sameLetters.first {
                 return fixed
+            }
+            if sameLetters.isEmpty, let place = nearby.entry(lowercased: typed), place.word != typed {
+                return place.word
             }
             // Contraction fix only when the apostrophe-less form is rare by comparison ("cant" -> "can't"), never between two real words ("its" / "it's").
             let typedFreq = entries.filter { lexicon.word(at: $0) == typed }.map { lexicon.frequency(at: $0) }.max() ?? 0

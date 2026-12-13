@@ -15,6 +15,10 @@ Sources:
                          "going" -> "to") and has no sentence-start data
       blocklist_en_US.txt never-suggest words (plus the list's
                          possibly_offensive flags)
+  * US place names from public-domain Census and USGS GNIS data (places.py):
+    notable names the word list lacks ("Snoqualmie", "Puyallup") are merged
+    into the lexicon, and every place word with its location goes into the
+    nearby-places index the app uses to boost names near the user.
 
 Intermediate TSVs (UTF-8, tab separated) in .build/dictgen:
   en_US.words.tsv     word<TAB>freq(1-65535)
@@ -24,12 +28,14 @@ Shipped in Sources/TextEngine/Resources:
                       (TextEngine/LexiconBuilder.swift), so the keyboard
                       never compiles on device
   en_US.blocklist.txt one lowercase word per line
+Shipped in Sources/PlaceKit/Resources:
+  us_places.kpl       nearby-places index (format in places.write_index)
 
 The list's `f` (15-254) is a linear rescaling of ln(corpus count); it is
 mapped to freq = exp(f * ln(65535) / 254) so the engine's ln(freq) keeps the
 relative spacing.
 
-Usage: build_dictionary.py [--wordlist FILE] [--out DIR]
+Usage: build_dictionary.py [--wordlist FILE] [--out DIR] [--places-out FILE]
 """
 
 import argparse
@@ -40,11 +46,14 @@ import subprocess
 import sys
 import urllib.request
 
+import places
+
 WORDLIST_URL = ("https://codeberg.org/Helium314/aosp-dictionaries/raw/branch/main/"
                 "wordlists/main_en_US__experimental.combined")
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 DEFAULT_OUT = os.path.join(REPO, "Packages", "KeyboardEngine", "Sources", "TextEngine", "Resources")
+DEFAULT_PLACES_OUT = os.path.join(REPO, "Packages", "KeyboardEngine", "Sources", "PlaceKit", "Resources", "us_places.kpl")
 
 F_SCALE = math.log(65535) / 254
 WORD_RE = re.compile(r"^ word=([^,]+),f=(\d+)(.*)$")
@@ -75,11 +84,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--wordlist", help="path to main_en_US__experimental.combined (downloaded if omitted)")
     ap.add_argument("--out", default=DEFAULT_OUT)
+    ap.add_argument("--places-out", default=DEFAULT_PLACES_OUT)
     args = ap.parse_args()
 
+    cache_dir = os.path.join(REPO, ".build", "dictgen")
     path = args.wordlist
     if not path:
-        path = os.path.join(REPO, ".build", "dictgen", "main_en_US__experimental.combined")
+        path = os.path.join(cache_dir, "main_en_US__experimental.combined")
         if not os.path.exists(path):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             print(f"Downloading {WORDLIST_URL}", file=sys.stderr)
@@ -127,6 +138,14 @@ def main():
         if w in freq:
             freq[w] = min(freq[w], freq_from_f(60))
 
+    os.makedirs(cache_dir, exist_ok=True)
+    place_words, place_entries = places.build(cache_dir, freq)
+    for word, f in place_words.items():
+        freq.setdefault(word, freq_from_f(f))
+    n_words, n_entries, size = places.write_index(args.places_out, place_entries)
+    print(f"Added {len(place_words)} place names; nearby index: {n_words} words, {n_entries} locations, "
+          f"{size // 1024} KB", file=sys.stderr)
+
     # Next words: hand-written pairs first (weights 1-100), then the list's
     # ranked pairs with Zipf-like weights 60, 30, 20, ...
     bigrams = {}
@@ -143,8 +162,7 @@ def main():
             bigrams[key] = max(bigrams.get(key, 0), max(1, 60 // rank))
 
     os.makedirs(args.out, exist_ok=True)
-    tsv_dir = os.path.join(REPO, ".build", "dictgen")
-    os.makedirs(tsv_dir, exist_ok=True)
+    tsv_dir = cache_dir
     words_tsv = os.path.join(tsv_dir, "en_US.words.tsv")
     bigrams_tsv = os.path.join(tsv_dir, "en_US.bigrams.tsv")
     with open(words_tsv, "w", encoding="utf-8") as f:

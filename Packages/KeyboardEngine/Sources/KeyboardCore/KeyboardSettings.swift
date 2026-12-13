@@ -1,4 +1,5 @@
 import Foundation
+import TextEngine
 
 /// User-facing keyboard preferences. Defaults mirror the reference keyboard
 /// (everything on) except the number row, which is off by default.
@@ -21,6 +22,9 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
     public var haptics = true
     public var spacebarCursor = true
     public var swipeToDelete = true
+    /// Boost place names near the user. The app reads the location; the
+    /// keyboard only gets the list of names (`SettingsStore.nearbyPlaces`).
+    public var nearbyPlaceNames = false
     /// Long-press delay in seconds.
     public var longPressDelay: Double = 0.30
     public var languages: [String] = ["en_US"]
@@ -44,6 +48,7 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         haptics = try c.decodeIfPresent(Bool.self, forKey: .haptics) ?? d.haptics
         spacebarCursor = try c.decodeIfPresent(Bool.self, forKey: .spacebarCursor) ?? d.spacebarCursor
         swipeToDelete = try c.decodeIfPresent(Bool.self, forKey: .swipeToDelete) ?? d.swipeToDelete
+        nearbyPlaceNames = try c.decodeIfPresent(Bool.self, forKey: .nearbyPlaceNames) ?? d.nearbyPlaceNames
         longPressDelay = try c.decodeIfPresent(Double.self, forKey: .longPressDelay) ?? d.longPressDelay
         languages = try c.decodeIfPresent([String].self, forKey: .languages) ?? d.languages
     }
@@ -53,6 +58,7 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
 public final class SettingsStore {
     public static let settingsKey = "keyboard.settings.v1"
     public static let clearDictionaryKey = "keyboard.clearDictionaryGeneration"
+    public static let nearbyPlacesKey = "keyboard.nearbyPlaces.v1"
 
     public let defaults: UserDefaults
 
@@ -73,6 +79,22 @@ public final class SettingsStore {
     /// Container app only. Extensions without Full Access cannot write here.
     public func save(_ settings: KeyboardSettings) {
         if let data = try? JSONEncoder().encode(settings) { defaults.set(data, forKey: Self.settingsKey) }
+    }
+
+    /// Place names near the user, ranked by the container app.
+    public var nearbyPlaces: NearbyPlaces {
+        guard let data = defaults.data(forKey: Self.nearbyPlacesKey),
+              let places = try? JSONDecoder().decode(NearbyPlaces.self, from: data) else { return .empty }
+        return places
+    }
+
+    /// Container app only.
+    public func saveNearbyPlaces(_ places: NearbyPlaces) {
+        if places.places.isEmpty {
+            defaults.removeObject(forKey: Self.nearbyPlacesKey)
+        } else if let data = try? JSONEncoder().encode(places) {
+            defaults.set(data, forKey: Self.nearbyPlacesKey)
+        }
     }
 
     /// Incremented by the app's "Clear my dictionary". The keyboard compares it

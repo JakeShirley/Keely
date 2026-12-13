@@ -27,7 +27,13 @@ struct ContainerApp: App {
 final class AppModel: ObservableObject {
     let settingsStore: SettingsStore?
     let themeStore: ThemeStore?
-    @Published var settings: KeyboardSettings { didSet { settingsStore?.save(settings) } }
+    let nearbyPlaces: NearbyPlacesUpdater
+    @Published var settings: KeyboardSettings {
+        didSet {
+            settingsStore?.save(settings)
+            if settings.nearbyPlaceNames != oldValue.nearbyPlaceNames { nearbyPlaces.setEnabled(settings.nearbyPlaceNames) }
+        }
+    }
     @Published var selection: ThemeSelection { didSet { themeStore?.selection = selection } }
     @Published var customThemes: [KeyboardTheme] = []
     @Published private(set) var isKeyboardEnabled = false
@@ -46,6 +52,8 @@ final class AppModel: ObservableObject {
         settings = store?.load() ?? KeyboardSettings()
         selection = themeStore?.selection ?? ThemeSelection()
         customThemes = themeStore?.customThemes ?? []
+        nearbyPlaces = NearbyPlacesUpdater(store: store)
+        nearbyPlaces.setEnabled(settings.nearbyPlaceNames)
         refreshKeyboardStatus()
         // QA/UI tests: start the keyboard with an empty personal dictionary.
         if Self.launchArgument("-resetKeyboardData") { clearDictionary() }
