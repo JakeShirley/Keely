@@ -417,6 +417,7 @@ final class GifPanelView: UIView, UICollectionViewDataSource, UICollectionViewDe
     private var loadTask: Task<Void, Never>?
     private var chipTerms: [String] = GifChips.defaults
     private(set) var feed: Feed = .trending
+    private var appliedQuery = ""
 
     init(provider: GifProvider, cache: GifDataCache, recents: GifRecents, hasFullAccess: Bool) {
         self.provider = provider
@@ -469,10 +470,13 @@ final class GifPanelView: UIView, UICollectionViewDataSource, UICollectionViewDe
         }
     }
 
-    /// Initial load: recents if any, otherwise trending.
-    func start() {
+    /// Initial load: the search if there's a query, else recents if any,
+    /// otherwise trending.
+    func start(query: String = "") {
+        appliedQuery = query
+        searchField.text = query
         guard gate() else { return }
-        load(recents.items.isEmpty ? .trending : .recents)
+        load(query.isEmpty ? defaultFeed : .search(query))
         Task { [weak self] in
             guard let self, let terms = try? await self.provider.trendingTerms(), !terms.isEmpty else { return }
             self.chipTerms = Array(terms.prefix(12))
@@ -480,11 +484,17 @@ final class GifPanelView: UIView, UICollectionViewDataSource, UICollectionViewDe
         }
     }
 
-    func search(_ query: String) {
-        guard gate() else { return }
+    /// Syncs with the search text shared across panels. Only reloads when the
+    /// query changed, so browsing a chip survives a round trip to another tab.
+    func setQuery(_ query: String, force: Bool = false) {
+        guard force || query != appliedQuery else { return }
+        appliedQuery = query
         searchField.text = query
-        load(.search(query))
+        guard gate() else { return }
+        load(query.isEmpty ? defaultFeed : .search(query))
     }
+
+    private var defaultFeed: Feed { recents.items.isEmpty ? .trending : .recents }
 
     /// Explains why GIFs are unavailable instead of showing a dead panel.
     private func gate() -> Bool {
