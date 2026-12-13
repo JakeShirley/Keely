@@ -72,7 +72,7 @@ in `KeyboardPalette` (`Theming/Theme.swift`) and key arrangement in
 2. **Touch up**, or another finger landing (rollover), commits the key as `.action(.character(c), touchOffset)`. The touch offset from the key center, in key pitches, feeds the spatial model.
 3. `InputController.insertCharacter` inserts into the proxy, appends a `TypedKey` to the composing word, updates shift, and refreshes the suggestion strip.
 4. **On a delimiter** (space, punctuation or return), `commitWord` asks `SuggestionEngine` for an autocorrection. If there is one, it replaces the word and remembers `(original, corrected, delimiter)`, so an immediate backspace restores the original and learns it.
-   Tapping a word in the suggestion strip inserts it without a trailing space (like Gboard); it stays the composing word, and the next delimiter commits it without autocorrecting it again.
+   Tapping a word or emoji in the suggestion strip inserts it without a trailing space (like Gboard). A picked word stays the composing word, and the next delimiter commits it without autocorrecting it again.
 5. **`SuggestionEngine`** runs a weighted Damerau-Levenshtein search over the lexicon's implicit trie:
    - Substitution cost is the squared distance from the touch point to the candidate key's center.
    - Repeated letters, transpositions and apostrophes are cheap.

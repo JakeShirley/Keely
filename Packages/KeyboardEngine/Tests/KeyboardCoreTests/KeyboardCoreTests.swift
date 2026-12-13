@@ -252,7 +252,7 @@ final class InputControllerTests: XCTestCase {
         type("pizza")
         XCTAssertEqual(controller.strip.slots[2], SuggestionItem("🍕", kind: .emoji))
         controller.selectSuggestion(at: 2)
-        XCTAssertEqual(doc.text, "Pizza 🍕 ")
+        XCTAssertEqual(doc.text, "Pizza 🍕")
         controller.settings.emojiSuggestions = false
         type("pizza")
         XCTAssertNotEqual(controller.strip.slots[2]?.kind, .emoji)

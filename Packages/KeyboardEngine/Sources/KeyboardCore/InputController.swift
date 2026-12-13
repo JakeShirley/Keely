@@ -280,7 +280,7 @@ public final class InputController {
         guard strip.slots.indices.contains(index), let item = strip.slots[index] else { return }
         syncComposing()
         let previous = TextContext.previousWord(document.contextBefore)
-        // Like Gboard, a picked word gets no trailing space: it stays the
+        // Like Gboard, picks get no trailing space. A picked word stays the
         // composing word so the next space or punctuation commits it as-is.
         switch item.kind {
         case .prediction:
@@ -290,10 +290,10 @@ public final class InputController {
             acceptWord(item.text)
         case .emoji:
             let needsSpace = !composing.isEmpty
-            document.insertText((needsSpace ? " " : "") + item.text + " ")
+            document.insertText((needsSpace ? " " : "") + item.text)
             composing = []
             acceptedWord = nil
-            autoSpaceInserted = true
+            autoSpaceInserted = false
         case .typed, .autocorrection, .candidate:
             let word = composingWord
             delete(word.count)
