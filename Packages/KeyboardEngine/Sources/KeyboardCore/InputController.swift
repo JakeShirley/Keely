@@ -322,8 +322,10 @@ public final class InputController {
             acceptedWord = nil
             autoSpaceInserted = true
         } else {
-            // Mirror what syncComposing will read back, so multi-part picks like "Wi-Fi" stay accepted.
-            let current = word == nil ? "" : TextContext.currentWord(document.contextBefore)
+            // Track only the part after any hyphen, since that is what syncComposing
+            // reads back (e.g. "Fi" in "Wi-Fi"). Derived from the pick, not the proxy,
+            // because hosts update the proxy's context asynchronously.
+            let current = word.map { TextContext.currentWord($0) } ?? ""
             composing = current.map { TypedKey(String($0)) }
             acceptedWord = word == nil ? nil : current
             autoSpaceInserted = false
