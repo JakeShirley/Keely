@@ -78,6 +78,7 @@ in `KeyboardPalette` (`Theming/Theme.swift`) and key arrangement in
    - Vowel-for-vowel swaps are cheap too, since they're usually spelling mistakes ("seperate").
    - Score = ln(frequency) − 1.5 × cost. Frequencies come from corpus counts (Helium314 / Leipzig), so ln(frequency) tracks real usage.
    - Nearby place names (opt-in) get a frequency floor of ln ≈ 4.5–7, enough to beat rare words but not everyday ones (ln ≈ 8–11).
+   - Unknown words are also read as two words: a missed space ("ofthe" → "of the") or a bottom-row letter that was really a sloppy space-bar tap ("thisnis" → "this is", costed by the touch's distance to the space bar). A split scores by its rarer half, plus a bonus when the pair is a known bigram, so it only wins when both halves are everyday words.
    - Completions come from the prefix range. Predictions come from next-word pairs: hand-written chat pairs first, then corpus pairs, then pairs learned from your typing.
 
 Typing never waits for the dictionary. The lexicon loads off the main thread,

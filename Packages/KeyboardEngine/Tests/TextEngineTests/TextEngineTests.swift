@@ -82,6 +82,45 @@ final class AutocorrectTests: XCTestCase {
         XCTAssertEqual(corrected("wierd"), "weird")
     }
 
+    func testRunTogetherWordsAreSplit() {
+        // Missed space.
+        XCTAssertEqual(corrected("ofthe"), "of the")
+        XCTAssertEqual(corrected("alot"), "a lot")
+        XCTAssertEqual(corrected("infact"), "in fact")
+        XCTAssertEqual(corrected("dontknow"), "don't know")
+        // A bottom-row letter that was really a space-bar tap.
+        XCTAssertEqual(corrected("Thisnis"), "This is")
+        XCTAssertEqual(corrected("whatnis"), "what is")
+        XCTAssertFalse(engine.suggestions(for: keys("inthe")).candidates.contains("I the"))
+        // Real single-word typos still win.
+        XCTAssertEqual(corrected("somthing"), "something")
+        XCTAssertNil(corrected("anyway"))
+    }
+
+    func testSpaceHitDependsOnTouchPosition() {
+        // Only bottom-row letters border the space bar; a touch on the far edge of the key is not a space.
+        var low = keys("thisnis")
+        low[4].touch = TouchOffset(dx: 0, dy: 0.45)
+        XCTAssertEqual(engine.suggestions(for: low).autocorrection, "this is")
+        var high = low
+        high[4].touch = TouchOffset(dx: 0, dy: -0.45)
+        XCTAssertNotEqual(engine.suggestions(for: high).autocorrection, "this is")
+        XCTAssertNotEqual(corrected("thishis"), "this is", "home-row letters are never read as a space")
+    }
+
+    func testSplitsAcceptTypedApostrophesAndRespectForgetting() {
+        XCTAssertEqual(corrected("don'tknow"), "don't know")
+        XCTAssertEqual(corrected("don\u{2019}tknow"), "don't know")
+        XCTAssertEqual(corrected("we'llsee"), "we'll see")
+        XCTAssertEqual(corrected("itsowner"), "its owner")
+        XCTAssertEqual(corrected("imnot"), "I'm not")
+        let personal = PersonalDictionary(fileURL: nil)
+        personal.forget("This is")
+        let e = TestLexicon.engine(personal: personal)
+        XCTAssertFalse(e.suggestions(for: keys("thisnis")).candidates.contains("this is"))
+        XCTAssertNotEqual(e.suggestions(for: keys("thisnis")).autocorrection, "this is")
+    }
+
     func testApostropheAndCapitalizationFixes() {
         XCTAssertEqual(corrected("dont"), "don't")
         XCTAssertEqual(corrected("im"), "I'm")

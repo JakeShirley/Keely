@@ -157,6 +157,15 @@ final class InputControllerTests: XCTestCase {
         XCTAssertTrue(controller.personal.contains("teh"))
     }
 
+    func testSplitAutocorrectIsLearnedPerWordAndUndoable() {
+        type("thisnis ")
+        XCTAssertEqual(doc.text, "This is ")
+        XCTAssertFalse(controller.personal.contains("This is"))
+        XCTAssertEqual(controller.personal.pairs(after: "This").first?.word, "is")
+        controller.backspace()
+        XCTAssertEqual(doc.text, "Thisnis")
+    }
+
     func testAutocorrectOnPunctuation() {
         type("I dont")
         controller.insertCharacter("!")

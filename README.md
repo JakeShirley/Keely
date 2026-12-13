@@ -9,7 +9,7 @@ entirely on device.
 
 - **Typing:** tap typing with multi-touch rollover, key previews, and long-press accents and symbols (digits on the top row).
 - **Autocorrect and suggestions:**
-  - Spatial autocorrect with backspace-to-undo.
+  - Spatial autocorrect with backspace-to-undo, including run-together words ("thisnis" → "this is").
   - Completions and next-word predictions.
   - A personal dictionary that learns on device.
   - US town, river and mountain names, with optional boosting of names near you.
