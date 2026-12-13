@@ -554,7 +554,7 @@ final class KeyboardViewController: UIInputViewController {
             } else {
                 emojiPanel?.reload()
             }
-            emojiPanel?.searchField.text = panelQuery
+            emojiPanel?.setQuery(panelQuery)
             tabBar.selected = .emoji
         case .gif:
             if let p = gifPanel {
@@ -735,6 +735,11 @@ extension KeyboardViewController: EmojiPanelDelegate, EmoticonPanelDelegate, Gif
     }
 
     func emojiPanelBeginSearch() { setMode(.emojiSearch) }
+
+    func emojiPanelClearSearch() {
+        searchQuery = ""
+        emojiPanel?.setQuery("")
+    }
 
     func emoticonPanel(didPick text: String) {
         controller.insertText(text)
