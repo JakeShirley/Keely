@@ -50,7 +50,7 @@ struct ChangelogView: View {
     var body: some View {
         List {
             Section {
-                LabeledContent("Installed version", value: AppVersion.display)
+                LabeledContent("Installed version", value: AppVersion.marketing)
             }
 
             if let releases = changelog?.releases, !releases.isEmpty {
