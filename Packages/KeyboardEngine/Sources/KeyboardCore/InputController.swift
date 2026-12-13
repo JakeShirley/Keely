@@ -288,10 +288,14 @@ public final class InputController {
             if item.kind == .typed {
                 rejected.insert(word.lowercased())
                 personal.learn(word)
-            } else if engine?.isKnown(item.text) == true {
-                personal.noteKnownWordUsed(item.text)
             }
-            if let previous { personal.notePair(previous: previous, next: item.text) }
+            // A split suggestion ("this is") is learned word by word.
+            var prev = previous
+            for part in item.text.split(separator: " ").map(String.init) {
+                if item.kind != .typed, engine?.isKnown(part) == true { personal.noteKnownWordUsed(part) }
+                if let prev { personal.notePair(previous: prev, next: part) }
+                prev = part
+            }
         }
         composing = []
         lastAutocorrection = nil
@@ -361,8 +365,13 @@ public final class InputController {
             }
         }
         if !word.isEmpty, document.traits.allowsAutocorrection, let engine {
-            if engine.isKnown(final) { personal.noteKnownWordUsed(final) } else { personal.noteUnknownWordCommitted(final) }
-            if let previous { personal.notePair(previous: previous, next: final) }
+            // A split correction ("of the") is learned word by word.
+            var prev = previous
+            for part in final.split(separator: " ").map(String.init) {
+                if engine.isKnown(part) { personal.noteKnownWordUsed(part) } else { personal.noteUnknownWordCommitted(part) }
+                if let prev { personal.notePair(previous: prev, next: part) }
+                prev = part
+            }
         }
         document.insertText(delimiter)
         composing = []

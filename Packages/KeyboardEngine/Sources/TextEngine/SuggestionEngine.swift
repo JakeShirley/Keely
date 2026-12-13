@@ -40,6 +40,16 @@ public final class SuggestionEngine {
         public var minAutocorrectScore = 2.0
         /// Vowel-for-vowel mistakes are usually spelling, not aim ("seperate").
         public var vowelSubstitutionCost = 1.3
+        /// Two words typed without a space ("ofthe" -> "of the").
+        public var missedSpaceCost = 1.4
+        /// Added to the spatial cost of reading a letter as a sloppy space-bar tap ("thisnis" -> "this is").
+        public var spaceHitPenalty = 0.4
+        /// Letters farther than this (squared key pitches) from the space bar are never read as a space.
+        public var maxSpaceHitDistance = 1.6
+        /// The two halves of a split are a known word pair.
+        public var splitBigramBonus = 2.0
+        /// Each half of a split must be at least this common, so junk words never split off.
+        public var minSplitPartFrequency = 100
         public init() {}
         func searchBudget(_ n: Int) -> Double { min(1.2 + 0.5 * Double(n), 4.5) }
         func autocorrectBudget(_ n: Int) -> Double { n <= 2 ? 1.05 : min(0.8 + 0.5 * Double(n), 3.4) }
@@ -86,7 +96,7 @@ public final class SuggestionEngine {
             return SuggestionResult(typed: typed, isTypedKnown: known, autocorrection: nil, candidates: [])
         }
 
-        var scored: [String: (score: Double, cost: Double, completion: Bool)] = [:]
+        var scored: [String: Scored] = [:]
         func consider(_ word: String, freq: Int, cost: Double, completion: Bool) {
             if personal.isForgotten(word) { return }
             if isBlocked(word), word.lowercased() != typed.lowercased() { return }
@@ -95,7 +105,7 @@ public final class SuggestionEngine {
             var score = log(Double(max(1, freq))) - tuning.costWeight * cost
             if completion { score -= tuning.completionPenaltyPerChar * Double(max(0, word.count - typed.count)) }
             if let existing = scored[word], existing.score >= score { return }
-            scored[word] = (score, cost, completion)
+            scored[word] = Scored(score: score, cost: cost, completion: completion)
         }
 
         let search = searchLexicon(input)
@@ -126,6 +136,12 @@ public final class SuggestionEngine {
                 consider(word, freq: freq, cost: 0, completion: true)
             } else if let cost = editCost(input, key, budget: tuning.searchBudget(input.bytes.count)) {
                 consider(word, freq: freq, cost: cost, completion: false)
+            }
+        }
+
+        if !known {
+            for split in splitCandidates(input, typed: typed) where (scored[split.phrase]?.score ?? -.infinity) < split.score {
+                scored[split.phrase] = Scored(score: split.score, cost: split.cost, completion: false)
             }
         }
 
@@ -184,7 +200,13 @@ public final class SuggestionEngine {
 
     // MARK: Autocorrect policy
 
-    private func chooseAutocorrection(typed: String, known: Bool, ranked: [(key: String, value: (score: Double, cost: Double, completion: Bool))], inputLength: Int) -> String? {
+    struct Scored {
+        var score: Double
+        var cost: Double
+        var completion: Bool
+    }
+
+    private func chooseAutocorrection(typed: String, known: Bool, ranked: [(key: String, value: Scored)], inputLength: Int) -> String? {
         if typed.contains(where: { $0.isNumber }) { return nil }
         // Mixed case like "iPhone" or "McDonald" signals intent; leave it.
         let tail = typed.dropFirst()
@@ -309,6 +331,60 @@ public final class SuggestionEngine {
         }
         visit(0 ..< lexicon.count, 0)
         return result
+    }
+
+    // MARK: Split words
+
+    struct Split {
+        var phrase: String
+        var score: Double
+        var cost: Double
+    }
+
+    /// Two-word readings of an unknown word: a missed space ("ofthe") or a
+    /// bottom-row letter that was really a sloppy space-bar tap ("thisnis").
+    /// Scored like a single word using the rarer half, so a split only wins
+    /// when both halves are everyday words.
+    func splitCandidates(_ input: Input, typed: String) -> [Split] {
+        let bytes = input.bytes
+        let n = bytes.count
+        guard n >= 3, typed.unicodeScalars.count == n, typed.unicodeScalars.allSatisfy({ $0.isASCII && $0.properties.isAlphabetic }) else { return [] }
+        var out: [Split] = []
+        func add(_ left: ArraySlice<UInt8>, _ right: ArraySlice<UInt8>, cost: Double) {
+            guard let a = splitPart(left), let b = splitPart(right) else { return }
+            var score = min(log(Double(a.freq)), log(Double(b.freq))) - tuning.costWeight * cost
+            let rightKey = Array(right)
+            if lexicon.bigrams(after: String(decoding: left, as: UTF8.self)).contains(where: { LexiconKey.fold($0.word) == rightKey }) {
+                score += tuning.splitBigramBonus
+            }
+            out.append(Split(phrase: a.word + " " + b.word, score: score, cost: cost))
+        }
+        for k in 1 ..< n {
+            add(bytes[..<k], bytes[k...], cost: tuning.missedSpaceCost)
+        }
+        // One-letter halves only come from a missed space: "inthe" is "in the", not "I the".
+        if n >= 5 {
+            for k in 2 ... n - 3 {
+                guard let d = geometry.squaredDistanceToSpace(from: bytes[k], touch: input.touches[k] ?? .zero),
+                      d <= tuning.maxSpaceHitDistance else { continue }
+                add(bytes[..<k], bytes[(k + 1)...], cost: d * tuning.spatialWeight + tuning.spaceHitPenalty)
+            }
+        }
+        return out
+    }
+
+    /// The most frequent usable word for one half of a split.
+    private func splitPart(_ key: ArraySlice<UInt8>) -> (word: String, freq: Int)? {
+        // "a" and "I" are the only one-letter words worth splitting off.
+        if key.count == 1, key.first != 0x61, key.first != 0x69 { return nil }
+        for i in lexicon.exactMatches(Array(key)) {
+            let freq = lexicon.frequency(at: i)
+            if freq < tuning.minSplitPartFrequency { return nil }
+            let word = lexicon.word(at: i)
+            if personal.isForgotten(word) || isBlocked(word) { continue }
+            return (word, freq)
+        }
+        return nil
     }
 
     /// Weighted edit distance between typed input and one folded word, or nil if over budget.

@@ -22,8 +22,11 @@ public struct TypedKey: Equatable, Sendable {
 public struct KeyGeometry: Sendable {
     public struct Point: Sendable { public var x: Double; public var y: Double }
     private var centers: [UInt8: Point]
+    /// Horizontal extent of the space bar's center line, on the row below the letters.
+    public var spaceBar: ClosedRange<Double>?
+    private var spaceBarY: Double
 
-    public init(rows: [(keys: String, xOffset: Double)]) {
+    public init(rows: [(keys: String, xOffset: Double)], spaceBar: ClosedRange<Double>? = nil) {
         var c: [UInt8: Point] = [:]
         for (rowIndex, row) in rows.enumerated() {
             for (i, ch) in row.keys.utf8.enumerated() {
@@ -31,11 +34,24 @@ public struct KeyGeometry: Sendable {
             }
         }
         centers = c
+        self.spaceBar = spaceBar
+        spaceBarY = Double(rows.count) + 0.5
     }
 
     public func center(of byte: UInt8) -> Point? { centers[byte] }
 
-    /// The reference QWERTY layout: row 2 is indented half a key and row 3
-    /// starts after a 1.25-wide shift key plus a 0.25 spacer.
-    public static let qwerty = KeyGeometry(rows: [("qwertyuiop", 0), ("asdfghjkl", 0.5), ("zxcvbnm", 1.5)])
+    /// Squared distance (in key pitches) from a touch on `byte` to the space
+    /// bar, or nil when the layout has no space bar or the key is unknown.
+    public func squaredDistanceToSpace(from byte: UInt8, touch: TouchOffset) -> Double? {
+        guard let spaceBar, let c = centers[byte] else { return nil }
+        let x = c.x + touch.dx, y = c.y + touch.dy
+        let dx = x < spaceBar.lowerBound ? spaceBar.lowerBound - x : (x > spaceBar.upperBound ? x - spaceBar.upperBound : 0)
+        let dy = max(0, spaceBarY - y)
+        return dx * dx + dy * dy
+    }
+
+    /// The reference QWERTY layout: row 2 is indented half a key, row 3
+    /// starts after a 1.25-wide shift key plus a 0.25 spacer, and the space
+    /// bar sits under "c" through "n".
+    public static let qwerty = KeyGeometry(rows: [("qwertyuiop", 0), ("asdfghjkl", 0.5), ("zxcvbnm", 1.5)], spaceBar: 3.5 ... 7.5)
 }

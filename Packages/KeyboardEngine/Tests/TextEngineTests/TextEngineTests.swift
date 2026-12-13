@@ -82,6 +82,30 @@ final class AutocorrectTests: XCTestCase {
         XCTAssertEqual(corrected("wierd"), "weird")
     }
 
+    func testRunTogetherWordsAreSplit() {
+        // Missed space.
+        XCTAssertEqual(corrected("ofthe"), "of the")
+        XCTAssertEqual(corrected("alot"), "a lot")
+        XCTAssertEqual(corrected("infact"), "in fact")
+        XCTAssertEqual(corrected("dontknow"), "don't know")
+        // A bottom-row letter that was really a space-bar tap.
+        XCTAssertEqual(corrected("Thisnis"), "This is")
+        XCTAssertEqual(corrected("whatnis"), "what is")
+        XCTAssertFalse(engine.suggestions(for: keys("inthe")).candidates.contains("I the"))
+        // Real single-word typos still win.
+        XCTAssertEqual(corrected("somthing"), "something")
+        XCTAssertNil(corrected("anyway"))
+    }
+
+    func testSpaceHitDependsOnTouchPosition() {
+        // "h" is two rows above the space bar: only a touch near its bottom edge reads as a space.
+        let far = keys("thishis")
+        XCTAssertNotEqual(engine.suggestions(for: far).autocorrection, "this is")
+        var near = far
+        near[4].touch = TouchOffset(dx: 0, dy: 1.4)
+        XCTAssertEqual(engine.suggestions(for: near).autocorrection, "this is")
+    }
+
     func testApostropheAndCapitalizationFixes() {
         XCTAssertEqual(corrected("dont"), "don't")
         XCTAssertEqual(corrected("im"), "I'm")
