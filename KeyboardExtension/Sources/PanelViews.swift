@@ -64,8 +64,9 @@ final class CategoryBar: UIView {
         setNeedsLayout()
     }
 
+    /// -1 clears the selection (e.g. while showing search results).
     func select(_ i: Int) {
-        guard i != selectedIndex, buttons.indices.contains(i) else { return }
+        guard i != selectedIndex, i == -1 || buttons.indices.contains(i) else { return }
         selectedIndex = i
         setNeedsLayout()
     }
@@ -85,6 +86,7 @@ final class CategoryBar: UIView {
         let inset = max(0, (bounds.width - x) / 2)
         for b in buttons { b.frame.origin.x += inset }
         scroll.contentSize = CGSize(width: x + inset, height: h)
+        selection.isHidden = !buttons.indices.contains(selectedIndex)
         if buttons.indices.contains(selectedIndex) {
             let f = buttons[selectedIndex].frame
             let d = min(f.width - 4, h - 4)
@@ -105,6 +107,7 @@ final class CategoryBar: UIView {
 protocol EmojiPanelDelegate: AnyObject {
     func emojiPanel(didPick emoji: String)
     func emojiPanelBeginSearch()
+    func emojiPanelClearSearch()
 }
 
 final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
@@ -114,7 +117,13 @@ final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollectionView
     private lazy var collection = UICollectionView(frame: .zero, collectionViewLayout: flow)
     private let categoryBar = CategoryBar()
     private let tonePicker = UIStackView()
+    private let noResults = UILabel()
+    /// All categories; the category bar always indexes into these.
+    private var browseSections: [(category: EmojiCategory, items: [Emoji])] = []
+    /// What the grid shows: `browseSections`, or one section of matches
+    /// while there's a query (like the reference after a search).
     private var sections: [(category: EmojiCategory, items: [Emoji])] = []
+    private(set) var query = ""
     private let store: EmojiStore
     private let recents: EmojiRecents
     private var theme = ResolvedTheme(.defaultDark)
@@ -125,6 +134,8 @@ final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollectionView
         self.recents = recents
         super.init(frame: .zero)
         searchField.placeholder = "Search emoji"
+        searchField.showsClear = true
+        searchField.onClear = { [weak self] in self?.delegate?.emojiPanelClearSearch() }
         searchField.addTarget(self, action: #selector(searchTapped), for: .touchUpInside)
         addSubview(searchField)
         flow.scrollDirection = .horizontal
@@ -140,8 +151,13 @@ final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollectionView
         lp.minimumPressDuration = 0.35
         collection.addGestureRecognizer(lp)
         addSubview(collection)
+        noResults.text = "No emoji found"
+        noResults.textAlignment = .center
+        noResults.font = .systemFont(ofSize: 15)
+        noResults.isHidden = true
+        addSubview(noResults)
         addSubview(categoryBar)
-        categoryBar.onSelect = { [weak self] i in self?.scrollTo(section: i) }
+        categoryBar.onSelect = { [weak self] i in self?.categorySelected(i) }
         tonePicker.axis = .horizontal
         tonePicker.distribution = .fillEqually
         tonePicker.isHidden = true
@@ -156,19 +172,51 @@ final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollectionView
         self.theme = theme
         searchField.apply(theme: theme)
         tonePicker.backgroundColor = theme.popupFill
-        categoryBar.configure(items: sections.map { ($0.category.symbolName, nil) }, theme: theme)
+        noResults.textColor = theme.secondaryText
+        categoryBar.configure(items: browseSections.map { ($0.category.symbolName, nil) }, theme: theme)
         collection.reloadData()
     }
 
     func reload() {
-        sections = []
+        browseSections = []
         let recent = recents.recents.compactMap { value in store.emoji(for: value) ?? Emoji(value: value, name: "", keywords: [], supportsSkinTones: false, category: .recents) }
-        if !recent.isEmpty { sections.append((.recents, recent)) }
+        if !recent.isEmpty { browseSections.append((.recents, recent)) }
         for c in EmojiCategory.allCases where c != .recents {
-            sections.append((c, store.emojis(in: c)))
+            browseSections.append((c, store.emojis(in: c)))
         }
-        categoryBar.configure(items: sections.map { ($0.category.symbolName, nil) }, theme: theme)
+        categoryBar.configure(items: browseSections.map { ($0.category.symbolName, nil) }, theme: theme)
+        applyQuery(resetScroll: false)
+    }
+
+    /// Shows matches for `query`, or every category when it's empty.
+    func setQuery(_ query: String) {
+        guard query != self.query else { return }
+        self.query = query
+        applyQuery(resetScroll: true)
+    }
+
+    private func applyQuery(resetScroll: Bool) {
+        hideTonePicker()
+        searchField.text = query
+        if query.isEmpty {
+            sections = browseSections
+            noResults.isHidden = true
+        } else {
+            let matches = store.search(query)
+            sections = matches.isEmpty ? [] : [(.smileys, matches)]
+            noResults.isHidden = !matches.isEmpty
+        }
         collection.reloadData()
+        if resetScroll {
+            collection.setContentOffset(.zero, animated: false)
+            categoryBar.select(query.isEmpty ? 0 : -1)
+        }
+    }
+
+    private func categorySelected(_ index: Int) {
+        // Like the reference: picking a category leaves the search results.
+        if !query.isEmpty { delegate?.emojiPanelClearSearch() }
+        scrollTo(section: index)
     }
 
     override func layoutSubviews() {
@@ -179,6 +227,7 @@ final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollectionView
         categoryBar.frame = CGRect(x: 0, y: h - barH, width: w, height: barH)
         let gridTop = searchField.frame.maxY + 4
         collection.frame = CGRect(x: 0, y: gridTop, width: w, height: max(40, categoryBar.frame.minY - gridTop))
+        noResults.frame = collection.frame
         let rows = max(2, floor(collection.bounds.height / 46))
         let side = floor(collection.bounds.height / rows)
         flow.itemSize = CGSize(width: min(side, w / 8), height: side)
@@ -205,6 +254,7 @@ final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollectionView
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         hideTonePicker()
+        guard query.isEmpty else { return }
         let probe = CGPoint(x: scrollView.contentOffset.x + 40, y: 10)
         if let ip = collection.indexPathForItem(at: probe) { categoryBar.select(ip.section) }
     }

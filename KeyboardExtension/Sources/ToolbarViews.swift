@@ -214,6 +214,10 @@ final class SearchFieldView: UIControl {
     var text = "" { didSet { refresh() } }
     var isEditing = false { didSet { refresh() } }
     var showsIcon = true { didSet { icon.isHidden = !showsIcon; setNeedsLayout() } }
+    /// Shows an ⓧ while there's text; tapping it calls `onClear`.
+    var showsClear = false { didSet { refresh() } }
+    var onClear: (() -> Void)?
+    private let clearButton = StripButton()
     private var theme = ResolvedTheme(.defaultDark)
 
     override init(frame: CGRect) {
@@ -223,7 +227,13 @@ final class SearchFieldView: UIControl {
         for v in [icon, textLabel, attributionLabel, caret] as [UIView] { v.isUserInteractionEnabled = false; addSubview(v) }
         attributionLabel.font = .systemFont(ofSize: 10, weight: .semibold)
         attributionLabel.textAlignment = .right
+        clearButton.axLabel = "Clear search"
+        clearButton.isHidden = true
+        clearButton.addTarget(self, action: #selector(clearTapped), for: .touchUpInside)
+        addSubview(clearButton)
     }
+
+    @objc private func clearTapped() { onClear?() }
 
     required init?(coder: NSCoder) { fatalError() }
 
@@ -233,6 +243,7 @@ final class SearchFieldView: UIControl {
         icon.image = SymbolCache.shared.image("magnifyingglass", pointSize: 16, weight: .medium, color: theme.placeholderText)
         caret.backgroundColor = theme.accent
         attributionLabel.textColor = theme.placeholderText
+        clearButton.imageView.image = SymbolCache.shared.image("xmark.circle.fill", pointSize: 17, weight: .regular, color: theme.secondaryText)
         refresh()
     }
 
@@ -246,16 +257,19 @@ final class SearchFieldView: UIControl {
         }
         textLabel.font = .systemFont(ofSize: 17)
         caret.isHidden = !isEditing
+        clearButton.isHidden = !showsClear || text.isEmpty
         setNeedsLayout()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         icon.frame = CGRect(x: 8, y: 0, width: 24, height: bounds.height)
+        let clearWidth: CGFloat = clearButton.isHidden ? 0 : 40
+        clearButton.frame = CGRect(x: bounds.width - 40, y: 0, width: 40, height: bounds.height)
         let attrWidth: CGFloat = attributionLabel.text?.isEmpty == false ? 110 : 0
         let textX: CGFloat = showsIcon ? 38 : 8
-        textLabel.frame = CGRect(x: textX, y: 0, width: bounds.width - textX - 8 - attrWidth, height: bounds.height)
-        attributionLabel.frame = CGRect(x: bounds.width - attrWidth - 10, y: 0, width: attrWidth, height: bounds.height)
+        textLabel.frame = CGRect(x: textX, y: 0, width: bounds.width - textX - 8 - attrWidth - clearWidth, height: bounds.height)
+        attributionLabel.frame = CGRect(x: bounds.width - attrWidth - 10 - clearWidth, y: 0, width: attrWidth, height: bounds.height)
         let textWidth = text.isEmpty ? 0 : min(textLabel.intrinsicContentSize.width, textLabel.bounds.width)
         caret.frame = CGRect(x: textLabel.frame.minX + textWidth + 1, y: bounds.height * 0.22, width: 2, height: bounds.height * 0.56)
     }

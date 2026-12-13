@@ -160,6 +160,8 @@ final class KeyboardUITests: XCTestCase {
         search.tap()
         type("pizza")
         app.buttons["Back"].tap()
+        let panelPizza = app.collectionViews["emojiGrid"].staticTexts["🍕"]
+        XCTAssertTrue(panelPizza.waitForExistence(timeout: 2), "the emoji panel shows the matches")
         app.buttons["GIFs tab"].tap()
         let query = app.staticTexts["pizza"].firstMatch
         XCTAssertTrue(query.waitForExistence(timeout: 2), "GIF search field keeps the text")
@@ -168,6 +170,9 @@ final class KeyboardUITests: XCTestCase {
         query.tap()
         XCTAssertTrue(searchResult("🍕").waitForExistence(timeout: 2))
         app.buttons["Back"].tap()
+        app.buttons["Clear search"].tap()
+        XCTAssertTrue(app.staticTexts["Search emoji"].firstMatch.waitForExistence(timeout: 2), "ⓧ clears the panel's search")
+        XCTAssertFalse(panelPizza.exists, "and shows every category again")
         app.buttons["Letters"].tap()
         key("emoji").tap()
         XCTAssertTrue(app.staticTexts["Search emoji"].firstMatch.waitForExistence(timeout: 2), "leaving the panels clears it")
