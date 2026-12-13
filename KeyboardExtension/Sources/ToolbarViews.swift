@@ -5,7 +5,6 @@ import UIKit
 final class StripButton: UIControl {
     let label = UILabel()
     let imageView = UIImageView()
-    private let badge = UIImageView()
     var highlightColor: UIColor = .clear
     var onLongPress: (() -> Void)?
     /// VoiceOver label for icon-only buttons; text buttons use their text.
@@ -18,8 +17,7 @@ final class StripButton: UIControl {
         label.minimumScaleFactor = 0.6
         label.lineBreakMode = .byTruncatingMiddle
         imageView.contentMode = .center
-        badge.contentMode = .center
-        for v in [label, imageView, badge] as [UIView] { v.isUserInteractionEnabled = false; addSubview(v) }
+        for v in [label, imageView] as [UIView] { v.isUserInteractionEnabled = false; addSubview(v) }
         let lp = UILongPressGestureRecognizer(target: self, action: #selector(longPressed(_:)))
         lp.minimumPressDuration = 0.5
         addGestureRecognizer(lp)
@@ -34,17 +32,10 @@ final class StripButton: UIControl {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func setBadge(_ image: UIImage?) { badge.image = image }
-
     override func layoutSubviews() {
         super.layoutSubviews()
         label.frame = bounds.insetBy(dx: 6, dy: 0)
         imageView.frame = bounds
-        if let size = badge.image?.size {
-            let content = imageView.image?.size ?? label.intrinsicContentSize
-            let c = CGPoint(x: bounds.midX + content.width / 2 + 2, y: bounds.midY - content.height / 2)
-            badge.frame = CGRect(x: c.x - size.width / 2, y: c.y - size.height / 2, width: size.width, height: size.height)
-        }
     }
 
     override var isHighlighted: Bool {
@@ -59,24 +50,19 @@ final class StripButton: UIControl {
 protocol ToolbarViewDelegate: AnyObject {
     func toolbarDidTapSuggestion(_ index: Int)
     func toolbarDidLongPressSuggestion(_ index: Int)
-    func toolbarDidTapEmojiSearch()
-    func toolbarDidTapGifSearch()
 }
 
-/// The strip above the keys. Idle: one prediction plus emoji-search and
-/// GIF-search shortcuts (in place of the reference keyboard's translate and
-/// sticker search; its "G" button has no equivalent). While typing: three
-/// suggestions with the best guess in the middle.
+/// The strip above the keys: three suggestions (or next-word predictions)
+/// with the best guess in the middle.
 final class ToolbarView: UIView {
 
     enum State: Equatable {
-        case idle(prediction: SuggestionItem?)
         case suggestions(SuggestionStrip)
         case deletion(String)
     }
 
     weak var delegate: ToolbarViewDelegate?
-    private(set) var state: State = .idle(prediction: nil)
+    private(set) var state: State = .suggestions(.empty)
     private var theme = ResolvedTheme(.defaultDark)
     private var fontSize: CGFloat = 18
 
@@ -121,23 +107,11 @@ final class ToolbarView: UIView {
             c.isHidden = true
             c.axLabel = nil
             c.label.text = nil
-            c.imageView.image = nil
-            c.setBadge(nil)
             c.highlightColor = theme.functionKeyFill.withAlphaComponent(0.6)
         }
         dividers.forEach { $0.isHidden = true }
 
         switch state {
-        case .idle(let prediction):
-            show(cell: 0, text: prediction?.displayText, bold: false)
-            // Shortcut icons are muted like the reference toolbar.
-            show(cell: 1, symbol: "face.smiling", badge: "magnifyingglass", tint: theme.secondaryText)
-            show(cell: 2, text: "GIF", bold: true, badge: "magnifyingglass", tint: theme.secondaryText)
-            cells[1].axLabel = "Search emoji"
-            cells[2].axLabel = "Search GIFs"
-            cells[2].label.font = .systemFont(ofSize: 15, weight: .heavy)
-            dividers[0].isHidden = false
-            dividers[1].isHidden = false
         case .suggestions(let strip):
             for i in 0 ..< 3 {
                 let item = strip.slots[i]
@@ -156,15 +130,12 @@ final class ToolbarView: UIView {
         setNeedsLayout()
     }
 
-    private func show(cell i: Int, text: String? = nil, bold: Bool = false, symbol: String? = nil, badge: String? = nil, tint: UIColor? = nil) {
+    private func show(cell i: Int, text: String?, bold: Bool) {
         let c = cells[i]
-        let color = tint ?? theme.keyText
         c.isHidden = false
         c.label.text = text
-        c.label.textColor = color
+        c.label.textColor = theme.keyText
         c.label.font = .systemFont(ofSize: fontSize, weight: bold ? .semibold : .regular)
-        if let symbol { c.imageView.image = SymbolCache.shared.image(symbol, pointSize: 20, color: color) }
-        if let badge { c.setBadge(SymbolCache.shared.image(badge, pointSize: 10, weight: .bold, color: color)) }
     }
 
     override func layoutSubviews() {
@@ -182,25 +153,13 @@ final class ToolbarView: UIView {
     }
 
     @objc private func cellTapped(_ sender: StripButton) {
-        let i = sender.tag
-        switch state {
-        case .idle:
-            switch i {
-            case 0: delegate?.toolbarDidTapSuggestion(1)
-            case 1: delegate?.toolbarDidTapEmojiSearch()
-            default: delegate?.toolbarDidTapGifSearch()
-            }
-        case .suggestions: delegate?.toolbarDidTapSuggestion(i)
-        case .deletion: break
-        }
+        guard case .suggestions = state else { return }
+        delegate?.toolbarDidTapSuggestion(sender.tag)
     }
 
     private func cellLongPressed(_ i: Int) {
-        switch state {
-        case .suggestions: delegate?.toolbarDidLongPressSuggestion(i)
-        case .idle: if i == 0 { delegate?.toolbarDidLongPressSuggestion(1) }
-        default: break
-        }
+        guard case .suggestions = state else { return }
+        delegate?.toolbarDidLongPressSuggestion(i)
     }
 }
 

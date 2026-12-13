@@ -141,8 +141,11 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertTrue(searchResult("🍕").waitForExistence(timeout: 2))
     }
 
-    func testToolbarEmojiSearch() {
-        app.buttons["Search emoji"].tap()
+    func testPanelEmojiSearchInsertsEmoji() {
+        key("emoji").tap()
+        let search = app.staticTexts["Search emoji"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 2))
+        search.tap()
         type("pizza")
         sleep(1)
         screenshot("emoji-search")

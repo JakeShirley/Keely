@@ -536,8 +536,6 @@ final class KeyboardViewController: UIInputViewController {
         let strip = controller.strip
         if let preview = controller.deletionPreview {
             toolbar.setState(.deletion(preview))
-        } else if strip.isEmpty || strip.isPrediction {
-            toolbar.setState(.idle(prediction: strip.slots[1]))
         } else {
             toolbar.setState(.suggestions(strip))
         }
@@ -714,9 +712,6 @@ extension KeyboardViewController: ToolbarViewDelegate {
         controller.forgetSuggestion(at: index)
         showToast("Removed \u{201C}\(item.text)\u{201D} from suggestions")
     }
-
-    func toolbarDidTapEmojiSearch() { setMode(.emojiSearch) }
-    func toolbarDidTapGifSearch() { setMode(hasFullAccess ? .gifSearch : .gif) }
 }
 
 extension KeyboardViewController: PanelTabBarDelegate {
