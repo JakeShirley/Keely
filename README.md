@@ -1,13 +1,11 @@
 # Keely
 
-An iOS keyboard that types and feels like Gboard, modernized for iOS 26/27
-and without Gboard's iOS bugs. It runs on iPhone, iPad and iPhone Duo, in
-portrait and landscape, with iOS 26 as the minimum.
+Keely is a fast, private keyboard for iPhone, iPad and iPhone Duo. It's
+heavily inspired by Gboard and built from scratch for iOS 26 and later, with
+Liquid Glass styling, portrait and landscape layouts, and typing that works
+entirely on device.
 
-See [Renaming](#renaming) to change the product name. The project uses no
-Google or Gboard branding or assets.
-
-## Features (v1)
+## Features
 
 - **Typing:** tap typing with multi-touch rollover, key previews, and long-press accents and symbols (digits on the top row).
 - **Autocorrect and suggestions:**
@@ -30,10 +28,22 @@ Google or Gboard branding or assets.
   - Built-in colors and Liquid Glass themes.
   - Photo themes imported in the app.
   - Separate light and dark theme slots.
-- **Full Access:** core typing needs none. Only GIFs require it, and the panel explains why.
 - **Accessibility:** VoiceOver support for every key and toolbar button.
 
-Not in v1: glide typing, voice, stickers, Emoji Kitchen, translate, search, clipboard manager.
+Not yet supported: glide typing, voice input, stickers, translation, search
+and a clipboard manager.
+
+## Privacy
+
+Typing, autocorrect, emoji, themes and settings work entirely on device,
+without Full Access or a network connection, and Keely has no analytics of its
+own. GIFs are the exception: searching and copying GIFs needs Full Access,
+search terms are sent to GIPHY, and copying a GIF sends GIPHY's share ping.
+
+## Requirements
+
+- iOS 26 or later.
+- To build: Xcode 27.2 (iOS 27 SDK) and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ## Getting started
 
@@ -50,7 +60,7 @@ open Keely.xcodeproj
 
 On first launch the app walks you through setup (reopen it from **Setup guide**). Use **Try it out** on the home screen to test the keyboard.
 
-## Layout
+## Project layout
 
 ```
 App/                      SwiftUI container app (settings writer, onboarding, themes)
@@ -61,7 +71,7 @@ Packages/KeyboardEngine/  Swift package: KeyboardCore, TextEngine, Theming, Emoj
 Tools/                    Data pipelines (dictionary, emoji), icon generator, CI helpers
 Config/                   Branding, secrets (git-ignored) and export options
 .github/                  CI, release and TestFlight workflows
-docs/                     design spec, architecture, testing, App Store checklist
+docs/                     Architecture, testing, CI and releases
 ```
 
 ## Testing
@@ -77,16 +87,13 @@ benchmarks.
 
 ## CI and releases
 
-Every PR and push to `main` runs the engine tests, builds the app and runs the
-hosted unit tests on a simulator (GitHub's `xcode-27` image, Xcode 27.2).
-Commits follow [Conventional Commits](https://www.conventionalcommits.org/).
-After CI passes on `main`, semantic-release turns them into the next version tag
-(e.g. `0.1.0`) and a GitHub release, and the release is uploaded to
-TestFlight. Nothing is committed back to `main`: builds take their version from
-the latest tag and bundle the release history for the app's **What's new**
-screen (`Tools/release/stamp-build.sh`). TestFlight uploads need these repository
-secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8_BASE64` and
-`GIPHY_API_KEY`. See [docs/ci.md](docs/ci.md).
+Every pull request and push to `main` runs the engine tests, builds the app and
+runs the hosted unit tests on a simulator. Commits follow
+[Conventional Commits](https://www.conventionalcommits.org/). After CI passes
+on `main`, semantic-release tags the next version (e.g. `0.1.0`), publishes a
+GitHub release and uploads the build to TestFlight. Builds take their version
+and in-app **What's new** history from the release tags. See
+[docs/ci.md](docs/ci.md) for workflows, versioning and required secrets.
 
 ## Data
 
@@ -94,19 +101,10 @@ secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8_BASE64` and
 - **Dictionary:** Helium314's `main_en_US__experimental` word list (about 280k words, frequencies and next-word pairs, built from the Leipzig Corpora Collection, CC BY 4.0). It's merged with the hand-authored chat words, next-word pairs and blocklist in `Tools/dictgen/`.
 - **Emoji:** Unicode emoji-test and CLDR (Unicode License).
 
-See `THIRD_PARTY_NOTICES.txt`, and the open license question in `docs/app-store-checklist.md`.
+See [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 
-## Renaming
+## Documentation
 
-1. Edit `Config/Branding.xcconfig` (display names, bundle ID prefix, App Group).
-2. Edit `name`, `PRODUCT_NAME`, `TEST_HOST` and the two `application-groups` entitlement values in `project.yml`.
-3. Run `make project`.
-
-Code reads the product name from Info.plist, so nothing else changes.
-
-## Docs
-
-- [Design spec](docs/design-spec.md): measured tokens and the captures still needed.
-- [Architecture](docs/architecture.md): modules, pipeline, bug → mitigation table.
-- [App Store checklist](docs/app-store-checklist.md).
+- [Architecture](docs/architecture.md): modules, typing pipeline, layout, dictionary format and reliability.
+- [Testing](docs/testing.md): unit, simulator, UI and on-device tests.
 - [CI, releases and TestFlight](docs/ci.md).

@@ -52,7 +52,7 @@ public struct RGBA: Codable, Hashable, Sendable {
     }
 }
 
-/// Every color the keyboard draws. Token names match docs/design-spec.md.
+/// Every color the keyboard draws.
 public struct KeyboardPalette: Codable, Hashable, Sendable {
     public var background: RGBA
     public var toolbarBackground: RGBA
@@ -87,7 +87,7 @@ public struct KeyboardPalette: Codable, Hashable, Sendable {
         searchFieldFill: .hex("#424242"), placeholderText: .hex("#8A8A8A"),
         keyShadow: .hex("#00000000"))
 
-    /// Approximation pending a light-theme capture (see docs/design-spec.md).
+    /// Approximation pending a light-theme capture.
     public static let light = KeyboardPalette(
         background: .hex("#E8EAED"), toolbarBackground: .hex("#EEF0F2"),
         keyFill: .hex("#FFFFFF"), functionKeyFill: .hex("#C9CDD3"),

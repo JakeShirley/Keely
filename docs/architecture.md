@@ -41,6 +41,28 @@ All typing behavior lives in `InputController`, which only sees the
 `TextDocument` protocol. It is unit tested end to end against
 `InMemoryTextDocument`, and the extension adapts the real proxy.
 
+## Layout and appearance
+
+Size tokens live in `LayoutMetrics` (`KeyboardCore/LayoutEngine.swift`), colors
+in `KeyboardPalette` (`Theming/Theme.swift`) and key arrangement in
+`EnglishUSLayout` (`KeyboardCore/KeyboardLayout.swift`).
+
+- **Proportional layout.** iOS insets the keyboard container (about 7 pt per
+  side on the Duo, so the view is 452 pt on a 466 pt screen), so geometry
+  always derives from the view's actual width.
+- **Gap-free hit map.** Every point of the key area maps to exactly one key;
+  gaps, spacers and edges split at their midpoints. A unit test enforces this.
+- **System globe row.** On Face ID iPhones the system draws its own globe and
+  dictation row below the keyboard, `needsInputModeSwitchKey` is false, and we
+  omit our globe key.
+- **Liquid Glass panel.** iOS 26+ draws the keyboard on a rounded glass panel.
+  Default and glass themes paint no background, so keys sit directly on it.
+  Color and photo themes draw a rounded card (20 pt continuous corners) inside
+  the panel. The toolbar never paints its own band.
+- **Height.** The system ignores height constraints on the input view itself.
+  Height comes from a content view pinned to all edges with a 999-priority
+  height constraint (`KeyboardViewController.installHeightConstraint`).
+
 ## Typing pipeline
 
 1. **Touch down:** `KeyboardView` hit-tests a gap-free hit map, fires haptic/click feedback, shows the preview and arms the long-press timer.
@@ -75,9 +97,12 @@ and shipped prebuilt**, never compiled on device:
 Mapping it at keyboard launch takes milliseconds. On-device compiling cost
 1.5 s and a ~23 MB transient spike, too close to the jetsam limit.
 
-## Reference keyboard bug → mitigation
+## Reliability
 
-| Reference keyboard problem | Mitigation | Where |
+Third-party keyboards on modern iOS commonly fail in the ways below. Each has
+a specific mitigation.
+
+| Failure mode | Mitigation | Where |
 |---|---|---|
 | Keyboard dies and reverts to the Apple keyboard (jetsam) | Memory-mapped dictionary; CALayer keys; GIF frames decoded incrementally (`CGAnimateImageDataWithBlock`); bounded caches (6 MB GIF bytes); panels created lazily and released on disappear or memory warning; 40 MB budget test (`test0ColdEngineLoadStaysWithinMemoryBudget`: about 1.7 MB added for a cold start) | `Lexicon`, `PanelViews.swift`, `KeyboardViewController.didReceiveMemoryWarning` |
 | Launch lag | Keys render immediately; the prebuilt lexicon is memory-mapped and emoji data loads on a background queue | `loadEngineInBackground`, `LexiconStore` |

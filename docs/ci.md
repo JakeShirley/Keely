@@ -45,8 +45,7 @@ from a checkout of `main`.
   push a `1.0.0` tag by hand.
 - **Build number** (`CFBundleVersion`): the CI workflow's run number, passed
   to `xcodebuild` as `CURRENT_PROJECT_VERSION`. Every upload goes through that one
-  workflow, so build numbers always increase. (Uploads up to build 8 came from
-  the former Release workflow; CI's run numbers were already higher.)
+  workflow, so build numbers always increase.
 
 ## Release notes
 
@@ -91,7 +90,7 @@ job fails on its first step, naming each missing secret.
 | `ASC_KEY_ID` | TestFlight | App Store Connect API key ID (Users and Access › Integrations › App Store Connect API). |
 | `ASC_ISSUER_ID` | TestFlight | The issuer ID shown above the key list. |
 | `ASC_KEY_P8_BASE64` | TestFlight | The downloaded key, base64-encoded: `base64 -i AuthKey_<KEYID>.p8 \| pbcopy`. |
-| `GIPHY_API_KEY` | TestFlight | GIPHY production key (written into the build's `Config/Secrets.xcconfig`). Use a fresh key, not one that has been shared in chat. |
+| `GIPHY_API_KEY` | TestFlight | GIPHY production key (written into the build's `Config/Secrets.xcconfig`). |
 
 Releases themselves need no extra secrets; semantic-release uses the workflow's
 `GITHUB_TOKEN`. If the App Store Connect secrets are missing, only the TestFlight

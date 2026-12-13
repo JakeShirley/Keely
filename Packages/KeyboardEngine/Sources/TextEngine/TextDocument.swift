@@ -24,7 +24,7 @@ public enum ReturnKeyKind: Sendable, Equatable {
         }
     }
 
-    /// Gboard highlights action-style return keys with the accent color.
+    /// Action-style return keys are highlighted with the accent color.
     public var isAction: Bool { self != .default }
 }
 
