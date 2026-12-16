@@ -114,8 +114,9 @@ final class ToolbarView: UIView {
         switch state {
         case .suggestions(let strip):
             for i in 0 ..< 3 {
-                let item = strip.slots[i]
-                show(cell: i, text: item?.displayText, bold: item?.kind == .autocorrection)
+                // Empty slots stay hidden so VoiceOver doesn't find blank buttons.
+                guard let item = strip.slots[i] else { continue }
+                show(cell: i, text: item.displayText, bold: item.kind == .autocorrection)
             }
             dividers[0].isHidden = false
             dividers[1].isHidden = false
