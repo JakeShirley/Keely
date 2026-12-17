@@ -134,9 +134,10 @@ final class DemoTourUITests: XCTestCase {
         pause(0.6)
 
 
-        // 8. Emoji search from the toolbar.
-        type(" ")
-        app.buttons["Search emoji"].tap()
+        // 8. Emoji search from the emoji panel.
+        key("emoji").tap()
+        pause(0.8)
+        app.staticTexts["Search emoji"].firstMatch.tap()
         pause(0.8)
         type("party")
         pause(1.2)
