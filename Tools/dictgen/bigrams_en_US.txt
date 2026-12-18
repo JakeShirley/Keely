@@ -131,6 +131,7 @@ so	much	80
 so	good	50
 too	much	50
 very	much	50
+pretty	funny	25
 oh	my	60
 oh	no	50
 my	god	40

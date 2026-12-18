@@ -24,7 +24,7 @@ public struct SuggestionResult: Equatable, Sendable {
 /// lexicon's implicit trie. Substitution cost is the squared distance between
 /// the actual touch point and the candidate key's center, so a sloppy tap
 /// between "e" and "r" is cheap to reinterpret, but a far-away key is not.
-/// Each candidate scores `ln(freq) - costWeight * cost`.
+/// Corrections get a bounded bonus for following the previous word.
 public final class SuggestionEngine {
     public struct Tuning: Sendable {
         public var insertCost = 1.6        // typed an extra character
@@ -87,7 +87,7 @@ public final class SuggestionEngine {
         return lexicon.exactMatches(LexiconKey.fold(word)).contains { lexicon.word(at: $0).lowercased() == lower }
     }
 
-    public func suggestions(for keys: [TypedKey], autocorrect: Bool = true, limit: Int = 6) -> SuggestionResult {
+    public func suggestions(for keys: [TypedKey], previousWord: String? = nil, autocorrect: Bool = true, limit: Int = 6) -> SuggestionResult {
         let typed = keys.map(\.text).joined()
         guard !typed.isEmpty else { return .empty }
         let input = foldedInput(keys)
@@ -96,6 +96,12 @@ public final class SuggestionEngine {
             return SuggestionResult(typed: typed, isTypedKnown: known, autocorrection: nil, candidates: [])
         }
 
+        var context: [String: Double] = [:]
+        if !known {
+            for (word, weight) in pairWeights(after: previousWord, sentenceStart: false) {
+                context[word.lowercased(), default: 0] += weight
+            }
+        }
         var scored: [String: Scored] = [:]
         func consider(_ word: String, freq: Int, cost: Double, completion: Bool) {
             if personal.isForgotten(word) { return }
@@ -103,6 +109,7 @@ public final class SuggestionEngine {
             var freq = freq
             if !nearby.isEmpty, let place = nearby.entry(lowercased: word.lowercased()) { freq = max(freq, place.freq) }
             var score = log(Double(max(1, freq))) - tuning.costWeight * cost
+            if !completion, !context.isEmpty, let weight = context[word.lowercased()] { score += min(2, weight / 30) }
             if completion { score -= tuning.completionPenaltyPerChar * Double(max(0, word.count - typed.count)) }
             if let existing = scored[word], existing.score >= score { return }
             scored[word] = Scored(score: score, cost: cost, completion: completion)
@@ -137,9 +144,24 @@ public final class SuggestionEngine {
             } else if let cost = editCost(input, key, budget: tuning.searchBudget(input.bytes.count)) {
                 consider(word, freq: freq, cost: cost, completion: false)
             }
+            if !context.isEmpty, let weight = context[word.lowercased()], weight >= 20, let cost = shiftedCost(input, key) {
+                consider(word, freq: freq, cost: cost, completion: false)
+            }
         }
 
         if !known {
+            // A shared offset can put the entire word outside the trie search budget.
+            // Check only likely continuations, never every word in the dictionary.
+            for (word, weight) in context where weight >= 20 {
+                let key = LexiconKey.fold(word)
+                guard let cost = shiftedCost(input, key) else { continue }
+                for entry in lexicon.exactMatches(key) {
+                    let candidate = lexicon.word(at: entry)
+                    if candidate.lowercased() == word {
+                        consider(candidate, freq: lexicon.frequency(at: entry), cost: cost, completion: false)
+                    }
+                }
+            }
             for split in splitCandidates(input, typed: typed) where (scored[split.phrase]?.score ?? -.infinity) < split.score {
                 scored[split.phrase] = Scored(score: split.score, cost: split.cost, completion: false)
             }
@@ -163,8 +185,7 @@ public final class SuggestionEngine {
         return SuggestionResult(typed: typed, isTypedKnown: known, autocorrection: autocorrection, candidates: candidates)
     }
 
-    /// Next-word predictions when no word is being composed.
-    public func predictions(after previousWord: String?, sentenceStart: Bool, limit: Int = 3) -> [String] {
+    private func pairWeights(after previousWord: String?, sentenceStart: Bool) -> [String: Double] {
         var weights: [String: Double] = [:]
         let prevKey = sentenceStart ? "<s>" : previousWord.map { String(decoding: LexiconKey.fold($0), as: UTF8.self) }
         if let prevKey {
@@ -173,6 +194,12 @@ public final class SuggestionEngine {
                 for (w, count) in personal.pairs(after: previousWord) { weights[w, default: 0] += Double(count) * 25 }
             }
         }
+        return weights
+    }
+
+    /// Next-word predictions when no word is being composed.
+    public func predictions(after previousWord: String?, sentenceStart: Bool, limit: Int = 3) -> [String] {
+        var weights = pairWeights(after: previousWord, sentenceStart: sentenceStart)
         if weights.isEmpty {
             let fallback = sentenceStart ? ["I", "The", "I'm"] : ["the", "I", "and"]
             for (i, w) in fallback.enumerated() { weights[w] = Double(3 - i) }
@@ -278,6 +305,31 @@ public final class SuggestionEngine {
     @inline(__always)
     static func isVowel(_ b: UInt8) -> Bool {
         b == 0x61 || b == 0x65 || b == 0x69 || b == 0x6F || b == 0x75 // a e i o u
+    }
+
+    /// Fit one common displacement to neighboring-key misses. Charge once for
+    /// the shift, then for how far each miss deviates from that shift.
+    private func shiftedCost(_ input: Input, _ word: [UInt8]) -> Double? {
+        guard word.count >= 4, word.count == input.bytes.count else { return nil }
+        var dx = 0.0, dy = 0.0, squared = 0.0, misses = 0.0, matchedCost = 0.0
+        for i in word.indices {
+            if word[i] == input.bytes[i] {
+                matchedCost += substitutionCost(word[i], input, i)
+                continue
+            }
+            guard let typed = geometry.center(of: input.bytes[i]), let target = geometry.center(of: word[i]) else { return nil }
+            let touch = input.touches[i] ?? .zero
+            let x = typed.x + touch.dx - target.x, y = typed.y + touch.dy - target.y
+            guard x * x + y * y <= 2.25 else { return nil }
+            dx += x
+            dy += y
+            squared += x * x + y * y
+            misses += 1
+        }
+        guard misses >= 3 else { return nil }
+        let explained = (dx * dx + dy * dy) / misses
+        guard explained >= squared * 0.5 else { return nil }
+        return matchedCost + (1 + squared - explained) * tuning.spatialWeight
     }
 
     struct SearchResult {

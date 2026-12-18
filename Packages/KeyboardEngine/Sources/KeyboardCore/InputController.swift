@@ -397,7 +397,7 @@ public final class InputController {
         acceptedWord = nil
         lastAutocorrection = nil
         if !word.isEmpty, !wasAccepted, canAutocorrect, let engine, !rejected.contains(word.lowercased()) {
-            let result = engine.suggestions(for: composing, autocorrect: true)
+            let result = engine.suggestions(for: composing, previousWord: previous, autocorrect: true)
             if let correction = result.autocorrection, correction != word {
                 delete(word.count)
                 document.insertText(correction)
@@ -475,7 +475,8 @@ public final class InputController {
         }
 
         let typed = composingWord
-        let result = engine.suggestions(for: composing, autocorrect: canAutocorrect && !isAccepted(typed) && !rejected.contains(typed.lowercased()))
+        let result = engine.suggestions(for: composing, previousWord: TextContext.previousWord(document.contextBefore),
+                                        autocorrect: canAutocorrect && !isAccepted(typed) && !rejected.contains(typed.lowercased()))
         let center: SuggestionItem
         if let ac = result.autocorrection {
             center = SuggestionItem(ac, kind: .autocorrection)
