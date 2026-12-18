@@ -67,6 +67,7 @@ fastlane/test_output
 .swiftpm/
 DerivedData/
 Config/Secrets.xcconfig
+*.p12
 # Written before each build by Tools/release/stamp-build.sh.
 Config/Version.xcconfig
 App/Resources/Changelog.json

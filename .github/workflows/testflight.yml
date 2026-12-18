@@ -43,9 +43,12 @@ jobs:
       RELEASE_VERSION: ${{ inputs.marketing-version }}
     steps:
       - name: Check required secrets
+        env:
+          DEVELOPMENT_P12_BASE64: ${{ secrets.DEVELOPMENT_P12_BASE64 }}
+          DEVELOPMENT_P12_PASSWORD: ${{ secrets.DEVELOPMENT_P12_PASSWORD }}
         run: |
           missing=()
-          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8_BASE64 GIPHY_API_KEY; do
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8_BASE64 GIPHY_API_KEY DEVELOPMENT_P12_BASE64 DEVELOPMENT_P12_PASSWORD; do
             [[ -n "${!name}" ]] || missing+=("$name")
           done
           if (( ${#missing[@]} )); then
@@ -92,6 +95,32 @@ jobs:
           echo "MARKETING_VERSION=$version" >> "$GITHUB_ENV"
           xcodegen generate --spec project.yml
 
+      - name: Import Apple Development identity
+        env:
+          DEVELOPMENT_P12_BASE64: ${{ secrets.DEVELOPMENT_P12_BASE64 }}
+          DEVELOPMENT_P12_PASSWORD: ${{ secrets.DEVELOPMENT_P12_PASSWORD }}
+        run: |
+          set -eo pipefail
+          umask 077
+          keychain="$RUNNER_TEMP/keely.keychain-db"
+          p12="$RUNNER_TEMP/development.p12"
+          trap 'rm -f "$p12"' EXIT
+          password="$(openssl rand -hex 32)"
+          printf '%s' "$DEVELOPMENT_P12_BASE64" | base64 --decode > "$p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$p12" -k "$keychain" -P "$DEVELOPMENT_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain"
+
+          # Fail before automatic provisioning can request a replacement certificate.
+          security find-identity -v -p codesigning "$keychain" | grep -F '"Apple Development:' ||
+            { echo "::error::Import a valid Apple Development certificate with its private key."; exit 1; }
+          security find-certificate -c 'Apple Development:' -p "$keychain" |
+            openssl x509 -noout -subject -nameopt RFC2253 | grep -E "(^|,)OU=$TEAM_ID(,|$)" ||
+            { echo "::error::The development certificate must belong to team $TEAM_ID."; exit 1; }
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+
       - name: Archive
         run: |
           set -o pipefail
@@ -131,7 +160,12 @@ jobs:
 
       - name: Remove signing material
         if: always()
-        run: rm -f "$RUNNER_TEMP/AuthKey.p8" Config/Secrets.xcconfig
+        run: |
+          rm -f "$RUNNER_TEMP/AuthKey.p8" Config/Secrets.xcconfig
+          keychain="$RUNNER_TEMP/keely.keychain-db"
+          if [[ -f "$keychain" ]]; then
+            security delete-keychain "$keychain"
+          fi
 
   # Release builds get their GitHub release notes (the semantic-release output)
   # as TestFlight's What to Test. This waits for App Store Connect to finish
