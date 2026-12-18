@@ -86,10 +86,23 @@ final class AutocorrectTests: XCTestCase {
         let data = LexiconBuilder.build(words: [("bat", 500), ("cat", 500)])
         let personal = PersonalDictionary(fileURL: nil)
         let engine = SuggestionEngine(lexicon: try Lexicon(data: data as NSData), personal: personal)
-        personal.notePair(previous: "pet", next: "cat")
+        personal.notePair(previous: "pet", next: "CAT")
         XCTAssertEqual(engine.suggestions(for: keys("vat")).autocorrection, "bat")
         XCTAssertEqual(engine.suggestions(for: keys("vat"), previousWord: "Pet").autocorrection, "cat")
         XCTAssertNil(engine.suggestions(for: keys("bat"), previousWord: "pet").autocorrection)
+    }
+
+    func testShiftedLearnedPairsKeepDictionaryCasing() throws {
+        let data = LexiconBuilder.build(words: [("funny", 500)])
+        let personal = PersonalDictionary(fileURL: nil)
+        let engine = SuggestionEngine(lexicon: try Lexicon(data: data as NSData), personal: personal)
+        personal.notePair(previous: "very", next: "FUNNY")
+        XCTAssertEqual(engine.suggestions(for: keys("dhbby"), previousWord: "very").autocorrection, "funny")
+
+        personal.learn("Keely")
+        personal.notePair(previous: "try", next: "keely")
+        XCTAssertNil(engine.suggestions(for: keys("jwwkt")).autocorrection)
+        XCTAssertEqual(engine.suggestions(for: keys("jwwkt"), previousWord: "try").autocorrection, "Keely")
     }
 
     func testShiftRequiresConsistentMissesAndContext() {

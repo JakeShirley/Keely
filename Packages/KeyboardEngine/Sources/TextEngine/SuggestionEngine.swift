@@ -96,7 +96,12 @@ public final class SuggestionEngine {
             return SuggestionResult(typed: typed, isTypedKnown: known, autocorrection: nil, candidates: [])
         }
 
-        let context = known ? [:] : pairWeights(after: previousWord, sentenceStart: false)
+        var context: [String: Double] = [:]
+        if !known {
+            for (word, weight) in pairWeights(after: previousWord, sentenceStart: false) {
+                context[word.lowercased(), default: 0] += weight
+            }
+        }
         var scored: [String: Scored] = [:]
         func consider(_ word: String, freq: Int, cost: Double, completion: Bool) {
             if personal.isForgotten(word) { return }
@@ -104,7 +109,7 @@ public final class SuggestionEngine {
             var freq = freq
             if !nearby.isEmpty, let place = nearby.entry(lowercased: word.lowercased()) { freq = max(freq, place.freq) }
             var score = log(Double(max(1, freq))) - tuning.costWeight * cost
-            if !completion, let weight = context[word] { score += min(2, weight / 30) }
+            if !completion, !context.isEmpty, let weight = context[word.lowercased()] { score += min(2, weight / 30) }
             if completion { score -= tuning.completionPenaltyPerChar * Double(max(0, word.count - typed.count)) }
             if let existing = scored[word], existing.score >= score { return }
             scored[word] = Scored(score: score, cost: cost, completion: completion)
@@ -139,6 +144,9 @@ public final class SuggestionEngine {
             } else if let cost = editCost(input, key, budget: tuning.searchBudget(input.bytes.count)) {
                 consider(word, freq: freq, cost: cost, completion: false)
             }
+            if !context.isEmpty, let weight = context[word.lowercased()], weight >= 20, let cost = shiftedCost(input, key) {
+                consider(word, freq: freq, cost: cost, completion: false)
+            }
         }
 
         if !known {
@@ -147,8 +155,11 @@ public final class SuggestionEngine {
             for (word, weight) in context where weight >= 20 {
                 let key = LexiconKey.fold(word)
                 guard let cost = shiftedCost(input, key) else { continue }
-                if let entry = lexicon.exactMatches(key).first(where: { lexicon.word(at: $0) == word }) {
-                    consider(word, freq: lexicon.frequency(at: entry), cost: cost, completion: false)
+                for entry in lexicon.exactMatches(key) {
+                    let candidate = lexicon.word(at: entry)
+                    if candidate.lowercased() == word {
+                        consider(candidate, freq: lexicon.frequency(at: entry), cost: cost, completion: false)
+                    }
                 }
             }
             for split in splitCandidates(input, typed: typed) where (scored[split.phrase]?.score ?? -.infinity) < split.score {
