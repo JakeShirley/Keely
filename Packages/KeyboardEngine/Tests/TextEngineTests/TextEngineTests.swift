@@ -82,6 +82,24 @@ final class AutocorrectTests: XCTestCase {
         XCTAssertEqual(corrected("wierd"), "weird")
     }
 
+    func testLearnedContextBreaksTieBetweenNeighboringKeys() throws {
+        let data = LexiconBuilder.build(words: [("bat", 500), ("cat", 500)])
+        let personal = PersonalDictionary(fileURL: nil)
+        let engine = SuggestionEngine(lexicon: try Lexicon(data: data as NSData), personal: personal)
+        personal.notePair(previous: "pet", next: "cat")
+        XCTAssertEqual(engine.suggestions(for: keys("vat")).autocorrection, "bat")
+        XCTAssertEqual(engine.suggestions(for: keys("vat"), previousWord: "Pet").autocorrection, "cat")
+        XCTAssertNil(engine.suggestions(for: keys("bat"), previousWord: "pet").autocorrection)
+    }
+
+    func testShiftRequiresConsistentMissesAndContext() {
+        XCTAssertNotEqual(corrected("dhbby"), "funny")
+        XCTAssertEqual(engine.suggestions(for: keys("fiis"), previousWord: "Pretty").autocorrection, "good")
+        XCTAssertNotEqual(engine.suggestions(for: keys("fpps"), previousWord: "pretty").autocorrection, "good")
+        engine.personal.forget("funny")
+        XCTAssertFalse(engine.suggestions(for: keys("dhbby"), previousWord: "pretty").candidates.contains("funny"))
+    }
+
     func testRunTogetherWordsAreSplit() {
         // Missed space.
         XCTAssertEqual(corrected("ofthe"), "of the")

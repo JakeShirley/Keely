@@ -157,6 +157,16 @@ final class InputControllerTests: XCTestCase {
         XCTAssertTrue(controller.personal.contains("teh"))
     }
 
+    func testContextualShiftCorrectionOnStripAndCommit() {
+        type("That's pretty dhbby")
+        XCTAssertEqual(controller.strip.slots[1]?.text, "funny")
+        XCTAssertEqual(controller.strip.slots[1]?.kind, .autocorrection)
+        controller.space()
+        XCTAssertEqual(doc.text, "That's pretty funny ")
+        controller.backspace()
+        XCTAssertEqual(doc.text, "That's pretty dhbby")
+    }
+
     func testSplitAutocorrectIsLearnedPerWordAndUndoable() {
         type("thisnis ")
         XCTAssertEqual(doc.text, "This is ")

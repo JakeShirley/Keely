@@ -77,7 +77,8 @@ in `KeyboardPalette` (`Theming/Theme.swift`) and key arrangement in
    - Substitution cost is the squared distance from the touch point to the candidate key's center.
    - Repeated letters, transpositions and apostrophes are cheap.
    - Vowel-for-vowel swaps are cheap too, since they're usually spelling mistakes ("seperate").
-   - Score = ln(frequency) − 1.5 × cost. Frequencies come from corpus counts (Helium314 / Leipzig), so ln(frequency) tracks real usage.
+   - Score = ln(frequency) − 1.5 × cost, plus up to 2 points for an unknown word's correction based on corpus, curated and learned pairs with the previous word.
+   - Likely continuations also get a direct check for a shared typing offset. If at least three nearby misses point mostly the same way, the engine charges once for the shift plus the remaining touch error. This can recover "pretty dhbby" → "pretty funny" outside the normal search budget.
    - Nearby place names (opt-in) get a frequency floor of ln ≈ 4.5–7, enough to beat rare words but not everyday ones (ln ≈ 8–11).
    - Unknown words are also read as two words: a missed space ("ofthe" → "of the") or a bottom-row letter that was really a sloppy space-bar tap ("thisnis" → "this is", costed by the touch's distance to the space bar). A split scores by its rarer half, plus a bonus when the pair is a known bigram, so it only wins when both halves are everyday words.
    - Completions come from the prefix range. Predictions come from next-word pairs: hand-written chat pairs first, then corpus pairs, then pairs learned from your typing.
