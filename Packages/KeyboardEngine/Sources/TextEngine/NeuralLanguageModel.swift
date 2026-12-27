@@ -94,6 +94,32 @@ public final class NeuralLanguageModel: @unchecked Sendable {
               weightsOffset <= raw.count
         else { throw LoadError.truncated }
 
+        // Validate every table entry upfront so corrupt string ranges or
+        // out-of-bounds vocabulary IDs cannot crash later during lookup.
+        func readU16(_ off: Int) -> Int {
+            Int(UInt16(littleEndian: raw.loadUnaligned(fromByteOffset: off, as: UInt16.self)))
+        }
+        for i in 0 ..< vocabSize {
+            let entryOff = vocabTableOffset + i * 8
+            let strOff = readU32(entryOff)
+            let strLen = readU16(entryOff + 4)
+            guard strOff <= stringsLength, strLen <= stringsLength - strOff else {
+                throw LoadError.truncated
+            }
+        }
+        for i in 0 ..< vocabSize {
+            let entryOff = foldedIndexOffset + i * 8
+            let strOff = readU32(entryOff)
+            let strLen = readU16(entryOff + 4)
+            let vid = readU16(entryOff + 6)
+            guard strOff <= stringsLength, strLen <= stringsLength - strOff else {
+                throw LoadError.truncated
+            }
+            guard vid < vocabSize else {
+                throw LoadError.badHeader
+            }
+        }
+
         var pos = weightsOffset
         func nextQMat(rows: Int, cols: Int) throws -> QuantMatrix {
             let scalesOff = pos

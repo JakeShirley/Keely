@@ -23,6 +23,7 @@ import bz2
 import collections
 import gzip
 import math
+import os
 import re
 import struct
 import time
@@ -106,7 +107,13 @@ def download_corpora(opensub_lines: int) -> list[list[str]]:
     tatoeba_path = BUILD_DIR / "eng_sentences.tsv.bz2"
     if not tatoeba_path.exists():
         print(f"Downloading Tatoeba English sentences -> {tatoeba_path} ...", flush=True)
-        urllib.request.urlretrieve(TATOEBA_URL, tatoeba_path)
+        tmp_path = tatoeba_path.with_suffix(tatoeba_path.suffix + ".tmp")
+        try:
+            urllib.request.urlretrieve(TATOEBA_URL, tmp_path)
+            os.replace(tmp_path, tatoeba_path)
+        except BaseException:
+            tmp_path.unlink(missing_ok=True)
+            raise
     print("Reading Tatoeba sentences ...", flush=True)
     with bz2.open(tatoeba_path, "rt", encoding="utf-8", errors="ignore") as f:
         for line in f:
@@ -127,17 +134,23 @@ def download_corpora(opensub_lines: int) -> list[list[str]]:
     sub_cache = BUILD_DIR / f"opensub_{opensub_lines}.txt"
     if not sub_cache.exists():
         print(f"Streaming {opensub_lines:,} lines from OPUS OpenSubtitles -> {sub_cache} ...", flush=True)
+        tmp_sub = sub_cache.with_suffix(sub_cache.suffix + ".tmp")
         req = urllib.request.Request(OPENSUB_URL, headers={"User-Agent": "Keely-LMGen/1.0"})
-        with urllib.request.urlopen(req, timeout=30) as resp, gzip.GzipFile(fileobj=resp) as gz, \
-                sub_cache.open("w", encoding="utf-8") as out_f:
-            count = 0
-            for raw in gz:
-                line = raw.decode("utf-8", errors="ignore").strip()
-                if line:
-                    out_f.write(line + "\n")
-                    count += 1
-                    if count >= opensub_lines:
-                        break
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp, gzip.GzipFile(fileobj=resp) as gz, \
+                    tmp_sub.open("w", encoding="utf-8") as out_f:
+                count = 0
+                for raw in gz:
+                    line = raw.decode("utf-8", errors="ignore").strip()
+                    if line:
+                        out_f.write(line + "\n")
+                        count += 1
+                        if count >= opensub_lines:
+                            break
+            os.replace(tmp_sub, sub_cache)
+        except BaseException:
+            tmp_sub.unlink(missing_ok=True)
+            raise
     print("Reading OpenSubtitles sample ...", flush=True)
     sub_count = 0
     with sub_cache.open("r", encoding="utf-8") as f:

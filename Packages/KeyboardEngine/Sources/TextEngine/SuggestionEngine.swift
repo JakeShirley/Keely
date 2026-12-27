@@ -163,6 +163,20 @@ public final class SuggestionEngine {
                 consider(lexicon.word(at: entry), freq: lexicon.frequency(at: entry), cost: cost, completion: true)
             }
         }
+        if let lm = languageModel {
+            // The lexicon's unigram top-4 completion shortlist can exclude a
+            // contextually likely word (e.g. "I am on my w" -> "way").
+            for (word, _) in lm.topPredictions(after: effectiveContext, limit: 32) {
+                let key = LexiconKey.fold(word)
+                guard key.count > input.bytes.count, key.starts(with: input.bytes) else { continue }
+                let matches = lexicon.exactMatches(key)
+                if let first = matches.first {
+                    let freq = matches.first(where: { lexicon.word(at: $0).lowercased() == word.lowercased() })
+                        .map { lexicon.frequency(at: $0) } ?? lexicon.frequency(at: first)
+                    consider(word, freq: freq, cost: 0, completion: true)
+                }
+            }
+        }
         if !nearby.isEmpty {
             // The lexicon's top-4 completions can miss a small nearby place,
             // and places missing from the lexicon need their own edit check.
