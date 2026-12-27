@@ -30,6 +30,33 @@ public enum TextContext {
         return w.isEmpty ? nil : w
     }
 
+    /// Up to `maxCount` completed words preceding the current word in the same
+    /// sentence (left-to-right order). Stops at sentence terminators and newlines,
+    /// while stepping over mid-sentence punctuation such as commas.
+    public static func previousWords(_ before: String?, maxCount: Int = 10) -> [String] {
+        guard var s = before, maxCount > 0 else { return [] }
+        s.removeLast(currentWord(before).count)
+        var words: [String] = []
+        words.reserveCapacity(min(maxCount, 10))
+        while words.count < maxCount {
+            while let last = s.last, last == " " || last == "\t" || last == "\u{00A0}" {
+                s.removeLast()
+            }
+            guard let last = s.last else { break }
+            if last.isNewline || ".!?\u{203D}\u{2026}".contains(last) { break }
+            if ",;:\"'()[]\u{201C}\u{201D}\u{2018}\u{2019}-–—".contains(last) {
+                s.removeLast()
+                continue
+            }
+            guard isWordCharacter(last) else { break }
+            let w = currentWord(s)
+            guard !w.isEmpty else { break }
+            words.append(w)
+            s.removeLast(w.count)
+        }
+        return words.reversed()
+    }
+
     /// True at the beginning of a document, after a newline, or after
     /// sentence-ending punctuation followed by whitespace. An empty or nil
     /// context counts as a sentence start (fixes "no auto-cap in a new message").

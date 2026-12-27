@@ -352,12 +352,19 @@ final class KeyboardViewController: UIInputViewController {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let lexicon = try? store.load()
             let blocklist = store.loadBlocklist()
+            let languageModel = store.loadLanguageModel()
             let emoji = EmojiStore.bundled()
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.emojiStore = emoji
                 if let lexicon {
-                    let engine = SuggestionEngine(lexicon: lexicon, personal: self.controller.personal, blocklist: blocklist, geometry: geometry)
+                    let engine = SuggestionEngine(
+                        lexicon: lexicon,
+                        personal: self.controller.personal,
+                        blocklist: blocklist,
+                        geometry: geometry,
+                        languageModel: languageModel
+                    )
                     engine.nearbyPlaces = self.nearbyPlaces()
                     self.controller.engine = engine
                 }

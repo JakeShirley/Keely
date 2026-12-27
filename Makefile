@@ -3,7 +3,7 @@ SIM ?= Keely-iPhone17Pro
 SIM_TYPE ?= iPhone 17 Pro
 DEST ?= platform=iOS Simulator,name=$(SIM)
 
-.PHONY: project build sim test test-engine test-sim demo data icon clean
+.PHONY: project build sim test test-engine test-sim demo data lm icon clean
 
 project:            ## Stamp the version and changelog, then generate Keely.xcodeproj from project.yml
 	Tools/release/stamp-build.sh
@@ -33,6 +33,9 @@ demo:               ## Record the scripted feature tour on $(SIM) to .build/demo
 data:               ## Regenerate dictionary, place and emoji data (downloads Helium314 / Census / USGS GNIS / Unicode / CLDR)
 	python3 Tools/dictgen/build_dictionary.py
 	python3 Tools/emojigen/build_emoji.py
+
+lm:                 ## Retrain and quantize the bundled neural language model (en_US.klm, requires PyTorch)
+	python3 Tools/lmgen/train_lm.py
 
 icon:               ## Regenerate the placeholder app icon
 	python3 Tools/icon/make_icon.py

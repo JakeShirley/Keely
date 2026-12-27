@@ -50,6 +50,12 @@ public final class SuggestionEngine {
         public var splitBigramBonus = 2.0
         /// Each half of a split must be at least this common, so junk words never split off.
         public var minSplitPartFrequency = 100
+        /// Weight applied to positive neural LM log-probability above `neuralBaselineLogProb`.
+        public var neuralContextWeight = 0.35
+        /// Log-probability floor below which the neural LM adds 0 bonus (keeps OOV words unpenalized).
+        public var neuralBaselineLogProb = 9.0
+        /// Upper bound on the neural LM score bonus so context never overrides a far-away key.
+        public var maxNeuralBonus = 3.0
         public init() {}
         func searchBudget(_ n: Int) -> Double { min(1.2 + 0.5 * Double(n), 4.5) }
         func autocorrectBudget(_ n: Int) -> Double { n <= 2 ? 1.05 : min(0.8 + 0.5 * Double(n), 3.4) }
@@ -57,6 +63,7 @@ public final class SuggestionEngine {
 
     public let lexicon: Lexicon
     public let personal: PersonalDictionary
+    public let languageModel: NeuralLanguageModel?
     public var geometry: KeyGeometry
     public var tuning = Tuning()
     public var blocklist: Set<String>
@@ -71,11 +78,18 @@ public final class SuggestionEngine {
     }
     private var nearby = NearbyWords.empty
 
-    public init(lexicon: Lexicon, personal: PersonalDictionary, blocklist: Set<String> = [], geometry: KeyGeometry = .qwerty) {
+    public init(
+        lexicon: Lexicon,
+        personal: PersonalDictionary,
+        blocklist: Set<String> = [],
+        geometry: KeyGeometry = .qwerty,
+        languageModel: NeuralLanguageModel? = nil
+    ) {
         self.lexicon = lexicon
         self.personal = personal
         self.blocklist = blocklist
         self.geometry = geometry
+        self.languageModel = languageModel
     }
 
     // MARK: Public API
@@ -87,7 +101,13 @@ public final class SuggestionEngine {
         return lexicon.exactMatches(LexiconKey.fold(word)).contains { lexicon.word(at: $0).lowercased() == lower }
     }
 
-    public func suggestions(for keys: [TypedKey], previousWord: String? = nil, autocorrect: Bool = true, limit: Int = 6) -> SuggestionResult {
+    public func suggestions(
+        for keys: [TypedKey],
+        previousWord: String? = nil,
+        contextWords: [String] = [],
+        autocorrect: Bool = true,
+        limit: Int = 6
+    ) -> SuggestionResult {
         let typed = keys.map(\.text).joined()
         guard !typed.isEmpty else { return .empty }
         let input = foldedInput(keys)
@@ -96,9 +116,22 @@ public final class SuggestionEngine {
             return SuggestionResult(typed: typed, isTypedKnown: known, autocorrection: nil, candidates: [])
         }
 
+        let effectivePrev = previousWord ?? contextWords.last
+        let effectiveContext: [String]
+        if !contextWords.isEmpty {
+            effectiveContext = contextWords
+        } else if let previousWord {
+            effectiveContext = [previousWord]
+        } else {
+            effectiveContext = []
+        }
+
+        // Cached per context inside NeuralLanguageModel: O(1) on every mid-word keystroke.
+        let lmLogProbs: [Float]? = languageModel?.logProbabilities(after: effectiveContext)
+
         var context: [String: Double] = [:]
         if !known {
-            for (word, weight) in pairWeights(after: previousWord, sentenceStart: false) {
+            for (word, weight) in pairWeights(after: effectivePrev, sentenceStart: false) {
                 context[word.lowercased(), default: 0] += weight
             }
         }
@@ -110,6 +143,12 @@ public final class SuggestionEngine {
             if !nearby.isEmpty, let place = nearby.entry(lowercased: word.lowercased()) { freq = max(freq, place.freq) }
             var score = log(Double(max(1, freq))) - tuning.costWeight * cost
             if !completion, !context.isEmpty, let weight = context[word.lowercased()] { score += min(2, weight / 30) }
+            if let lmLogProbs, let lm = languageModel, let vid = lm.vocabID(for: word), vid >= 3 {
+                let rawBonus = (Double(lmLogProbs[vid]) + tuning.neuralBaselineLogProb) * tuning.neuralContextWeight
+                if rawBonus > 0 {
+                    score += min(tuning.maxNeuralBonus, rawBonus)
+                }
+            }
             if completion { score -= tuning.completionPenaltyPerChar * Double(max(0, word.count - typed.count)) }
             if let existing = scored[word], existing.score >= score { return }
             scored[word] = Scored(score: score, cost: cost, completion: completion)
@@ -122,6 +161,20 @@ public final class SuggestionEngine {
         for (range, cost) in search.completionRanges {
             for entry in lexicon.topEntries(in: range, limit: 4) where lexicon.keyLength(entry) > input.bytes.count {
                 consider(lexicon.word(at: entry), freq: lexicon.frequency(at: entry), cost: cost, completion: true)
+            }
+        }
+        if let lm = languageModel {
+            // The lexicon's unigram top-4 completion shortlist can exclude a
+            // contextually likely word (e.g. "I am on my w" -> "way").
+            for (word, _) in lm.topPredictions(after: effectiveContext, limit: 32) {
+                let key = LexiconKey.fold(word)
+                guard key.count > input.bytes.count, key.starts(with: input.bytes) else { continue }
+                let matches = lexicon.exactMatches(key)
+                if let first = matches.first {
+                    let freq = matches.first(where: { lexicon.word(at: $0).lowercased() == word.lowercased() })
+                        .map { lexicon.frequency(at: $0) } ?? lexicon.frequency(at: first)
+                    consider(word, freq: freq, cost: 0, completion: true)
+                }
             }
         }
         if !nearby.isEmpty {
@@ -198,8 +251,43 @@ public final class SuggestionEngine {
     }
 
     /// Next-word predictions when no word is being composed.
-    public func predictions(after previousWord: String?, sentenceStart: Bool, limit: Int = 3) -> [String] {
-        var weights = pairWeights(after: previousWord, sentenceStart: sentenceStart)
+    public func predictions(after previousWord: String?, contextWords: [String] = [], sentenceStart: Bool, limit: Int = 3) -> [String] {
+        let effectivePrev = previousWord ?? contextWords.last
+        var weights: [String: Double] = [:]
+
+        if let lm = languageModel {
+            let effectiveContext: [String]
+            if sentenceStart {
+                effectiveContext = []
+            } else if !contextWords.isEmpty {
+                effectiveContext = contextWords
+            } else if let effectivePrev {
+                effectiveContext = [effectivePrev]
+            } else {
+                effectiveContext = []
+            }
+
+            // Multi-word neural predictions lead the ranking.
+            for (word, lp) in lm.topPredictions(after: effectiveContext, limit: max(limit * 4, 12)) {
+                weights[word, default: 0] += exp(Double(lp)) * 100.0
+            }
+            // Blend curated/corpus bigrams lightly so chat shortcuts stay responsive.
+            let prevKey = sentenceStart ? "<s>" : effectivePrev.map { String(decoding: LexiconKey.fold($0), as: UTF8.self) }
+            if let prevKey {
+                for (w, weight) in lexicon.bigrams(after: prevKey) {
+                    weights[w, default: 0] += Double(weight) * 0.25
+                }
+            }
+            // User's own learned pairs stay strongest.
+            if !sentenceStart, let effectivePrev {
+                for (w, count) in personal.pairs(after: effectivePrev) {
+                    weights[w, default: 0] += Double(count) * 25.0
+                }
+            }
+        } else {
+            weights = pairWeights(after: effectivePrev, sentenceStart: sentenceStart)
+        }
+
         if weights.isEmpty {
             let fallback = sentenceStart ? ["I", "The", "I'm"] : ["the", "I", "and"]
             for (i, w) in fallback.enumerated() { weights[w] = Double(3 - i) }

@@ -6,9 +6,13 @@ enum TestLexicon {
     static let store = LexiconStore(localeIdentifier: "en_US", resources: LexiconStore.bundledResources()!)
     static let lexicon: Lexicon = try! store.load()
     static let blocklist: Set<String> = store.loadBlocklist()
+    static let languageModel: NeuralLanguageModel? = store.loadLanguageModel()
 
-    static func engine(personal: PersonalDictionary = PersonalDictionary(fileURL: nil)) -> SuggestionEngine {
-        SuggestionEngine(lexicon: lexicon, personal: personal, blocklist: blocklist)
+    static func engine(
+        personal: PersonalDictionary = PersonalDictionary(fileURL: nil),
+        languageModel: NeuralLanguageModel? = nil
+    ) -> SuggestionEngine {
+        SuggestionEngine(lexicon: lexicon, personal: personal, blocklist: blocklist, languageModel: languageModel)
     }
 }
 
@@ -312,6 +316,172 @@ final class TextContextTests: XCTestCase {
         XCTAssertEqual(TextContext.wordDeletionLength("a\n"), 1)
         XCTAssertEqual(TextContext.deletionLength(words: 2, before: "one two three"), 9)
         XCTAssertEqual(TextContext.deletionLength(words: 9, before: "one two"), 7)
+    }
+
+    func testPreviousWordsStopsAtSentenceBoundary() {
+        XCTAssertEqual(TextContext.previousWords("I am on my "), ["I", "am", "on", "my"])
+        XCTAssertEqual(TextContext.previousWords("I am on my w"), ["I", "am", "on", "my"])
+        XCTAssertEqual(TextContext.previousWords("Hello. I am on my "), ["I", "am", "on", "my"])
+        XCTAssertEqual(TextContext.previousWords("Line one\nWell, I am "), ["Well", "I", "am"])
+        XCTAssertEqual(TextContext.previousWords("Done! "), [])
+        XCTAssertEqual(TextContext.previousWords("one two three four ", maxCount: 2), ["three", "four"])
+    }
+}
+
+final class NeuralLanguageModelTests: XCTestCase {
+    func testBundledModelLoadsAndPredictsMultiWordContext() throws {
+        let lm = try XCTUnwrap(TestLexicon.languageModel, "en_US.klm should be bundled")
+        XCTAssertEqual(lm.vocabSize, 12_000)
+        XCTAssertEqual(lm.embedDim, 96)
+        XCTAssertEqual(lm.hiddenDim, 512)
+        XCTAssertNotNil(lm.vocabID(for: "way"))
+        XCTAssertNotNil(lm.vocabID(for: "don't"))
+
+        let preds = lm.topPredictions(after: ["I", "am", "on", "my"], limit: 5).map(\.word)
+        XCTAssertEqual(preds.first, "way")
+
+        let engine = TestLexicon.engine(languageModel: lm)
+        let nextWords = engine.predictions(after: "my", contextWords: ["I", "am", "on", "my"], sentenceStart: false, limit: 3)
+        XCTAssertEqual(nextWords.first, "way")
+
+        // Multi-word context disambiguates a typo ("wsy" -> "way" instead of "say").
+        let res = engine.suggestions(for: keys("wsy"), previousWord: "my", contextWords: ["I", "am", "on", "my"])
+        XCTAssertEqual(res.autocorrection, "way")
+    }
+
+    func testRejectsCorruptModelData() {
+        XCTAssertThrowsError(try NeuralLanguageModel(data: Data([1, 2, 3]) as NSData))
+        XCTAssertThrowsError(try NeuralLanguageModel(data: Data(repeating: 0, count: 64) as NSData))
+
+        // Valid section sizes, but corrupt vocab string range.
+        var badStr = Self.makeTinyKLM1Data()
+        let vtOff = 64
+        badStr.replaceSubrange(vtOff ..< vtOff + 4, with: withUnsafeBytes(of: UInt32(9999).littleEndian) { Data($0) })
+        XCTAssertThrowsError(try NeuralLanguageModel(data: badStr as NSData))
+
+        // Valid section sizes, but out-of-range vocabID in folded index.
+        var badID = Self.makeTinyKLM1Data()
+        let fiOff = 64 + 5 * 8
+        badID.replaceSubrange(fiOff + 6 ..< fiOff + 8, with: withUnsafeBytes(of: UInt16(99).littleEndian) { Data($0) })
+        XCTAssertThrowsError(try NeuralLanguageModel(data: badID as NSData))
+    }
+
+    func testForwardPassNumericalParity() throws {
+        let lm = try NeuralLanguageModel(data: Self.makeTinyKLM1Data() as NSData)
+        XCTAssertEqual(lm.vocabSize, 5)
+        XCTAssertEqual(lm.embedDim, 2)
+        XCTAssertEqual(lm.hiddenDim, 2)
+
+        // Exact reference log-probabilities computed from the same weights in NumPy.
+        let lpEmpty = lm.logProbabilities(after: [])
+        XCTAssertEqual(lpEmpty[3], -1.468174, accuracy: 1e-4)
+        XCTAssertEqual(lpEmpty[4], -1.787227, accuracy: 1e-4)
+
+        let lpHello = lm.logProbabilities(after: ["hello"])
+        XCTAssertEqual(lpHello[3], -1.477958, accuracy: 1e-4)
+        XCTAssertEqual(lpHello[4], -1.753237, accuracy: 1e-4)
+
+        let lpBoth = lm.logProbabilities(after: ["hello", "world"])
+        XCTAssertEqual(lpBoth[3], -1.351963, accuracy: 1e-4)
+        XCTAssertEqual(lpBoth[4], -2.102439, accuracy: 1e-4)
+    }
+
+    func testNeuralModelPreservesSafeguardsAndContextualCompletions() throws {
+        let lm = try XCTUnwrap(TestLexicon.languageModel)
+        let personal = PersonalDictionary(fileURL: nil)
+        personal.learn("Zylophone")
+        let engine = TestLexicon.engine(personal: personal, languageModel: lm)
+        engine.nearbyPlaces = NearbyPlaces(places: [.init(word: "Snoqualmie", weight: 0.6), .init(word: "Zorbleton", weight: 0.3)])
+
+        // Contextual prefix completion outside unigram top-4 ("w" after "I am on my" -> "way").
+        let comp = engine.suggestions(for: keys("w"), previousWord: "my", contextWords: ["I", "am", "on", "my"])
+        XCTAssertTrue(comp.candidates.contains("way"))
+
+        // OOV personal dictionary word remains unpenalized and completes.
+        let personalRes = engine.suggestions(for: keys("zylo"), previousWord: "the", contextWords: ["the"])
+        XCTAssertTrue(personalRes.candidates.contains("Zylophone"))
+
+        // Nearby place name still completes and capitalizes with neural model enabled.
+        let placeRes = engine.suggestions(for: keys("zorbl"), previousWord: "in", contextWords: ["in"])
+        XCTAssertTrue(placeRes.candidates.contains("Zorbleton"))
+        XCTAssertEqual(engine.suggestions(for: keys("snoqualmie"), previousWord: "in", contextWords: ["in"]).autocorrection, "Snoqualmie")
+
+        // Split-word autocorrection still works with neural model enabled.
+        XCTAssertEqual(engine.suggestions(for: keys("ofthe"), previousWord: "end", contextWords: ["at", "the", "end"]).autocorrection, "of the")
+    }
+
+    /// Builds a deterministic tiny KLM1 binary (V=5, E=2, H=2) in memory.
+    private static func makeTinyKLM1Data() -> Data {
+        let vocab = ["<unk>", "<s>", "</s>", "hello", "world"]
+        let V = vocab.count, E = 2, H = 2
+        var strings = Data()
+        var vocabTable = Data()
+        var foldedEntries: [(Data, UInt16)] = []
+
+        func appendU32(_ d: inout Data, _ v: UInt32) {
+            withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) }
+        }
+        func appendU16(_ d: inout Data, _ v: UInt16) {
+            withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) }
+        }
+        func appendF32(_ d: inout Data, _ v: Float) {
+            withUnsafeBytes(of: v.bitPattern.littleEndian) { d.append(contentsOf: $0) }
+        }
+        func align4(_ d: inout Data) {
+            while d.count % 4 != 0 { d.append(0) }
+        }
+
+        for (i, w) in vocab.enumerated() {
+            let bytes = Data(w.utf8)
+            appendU32(&vocabTable, UInt32(strings.count))
+            appendU16(&vocabTable, UInt16(bytes.count))
+            appendU16(&vocabTable, 0)
+            strings.append(bytes)
+            let fk = i >= 3 ? Data(LexiconKey.fold(w)) : bytes
+            foldedEntries.append((fk, UInt16(i)))
+        }
+        foldedEntries.sort { $0.0.lexicographicallyPrecedes($1.0) }
+        var foldedIndex = Data()
+        for (fk, vid) in foldedEntries {
+            appendU32(&foldedIndex, UInt32(strings.count))
+            appendU16(&foldedIndex, UInt16(fk.count))
+            appendU16(&foldedIndex, vid)
+            strings.append(fk)
+        }
+
+        var buf = Data(repeating: 0, count: 64)
+        let vtOff = buf.count; buf.append(vocabTable); align4(&buf)
+        let fiOff = buf.count; buf.append(foldedIndex); align4(&buf)
+        let strOff = buf.count; buf.append(strings); let strLen = strings.count
+        while buf.count % 16 != 0 { buf.append(0) }
+        let wOff = buf.count
+
+        func appendQMat(_ rows: [[Int8]], scale: Float = 0.01) {
+            for _ in rows { appendF32(&buf, scale) }
+            for row in rows { for v in row { buf.append(UInt8(bitPattern: v)) } }
+            align4(&buf)
+        }
+        func appendVec(_ vals: [Float]) {
+            for v in vals { appendF32(&buf, v) }
+            align4(&buf)
+        }
+
+        appendQMat([[0, 0], [50, -25], [-20, 40], [80, 30], [-60, 70]])
+        appendQMat([[40, -30], [20, 50], [-50, 60], [70, -40], [30, 20], [-40, 80]])
+        appendQMat([[25, -15], [10, 35], [-30, 45], [55, -20], [15, 25], [-35, 60]])
+        appendVec([0.2, -0.1, 0.05, -0.05, 0.1, 0.3])
+        appendQMat([[60, -40], [-30, 80]])
+        appendVec([0.1, -0.2])
+        appendVec([0.0, 0.0, 0.0, 0.15, -0.1])
+
+        var header = Data()
+        for v in [0x314D4C4B as UInt32, 1, UInt32(V), UInt32(E), UInt32(H),
+                  UInt32(vtOff), UInt32(fiOff), UInt32(strOff), UInt32(strLen), UInt32(wOff)] {
+            appendU32(&header, v)
+        }
+        header.append(Data(repeating: 0, count: 24))
+        buf.replaceSubrange(0 ..< 64, with: header)
+        return buf
     }
 }
 
