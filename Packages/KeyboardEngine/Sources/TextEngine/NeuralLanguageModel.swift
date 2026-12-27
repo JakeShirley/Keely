@@ -59,6 +59,7 @@ public final class NeuralLanguageModel: @unchecked Sendable {
     private let cacheLock = NSLock()
     private var cachedContext: [String]?
     private var cachedLogProbs: [Float] = []
+    private var cachedTopPredictions: [(word: String, logProb: Float)] = []
 
     public convenience init(contentsOf url: URL) throws {
         try self.init(data: NSData(contentsOf: url, options: .alwaysMapped))
@@ -224,6 +225,7 @@ public final class NeuralLanguageModel: @unchecked Sendable {
         cacheLock.lock()
         cachedContext = key
         cachedLogProbs = computed
+        cachedTopPredictions = []
         cacheLock.unlock()
         return computed
     }
@@ -236,24 +238,42 @@ public final class NeuralLanguageModel: @unchecked Sendable {
     }
 
     /// Top-K next-word predictions with their natural log-probabilities.
+    /// Cached per context so repeated mid-word lookups are O(1).
     public func topPredictions(after contextWords: [String], limit: Int = 8) -> [(word: String, logProb: Float)] {
         guard limit > 0 else { return [] }
+        let key = contextWords.suffix(10).map { $0.lowercased() }
         let probs = logProbabilities(after: contextWords)
-        var best: [(id: Int, lp: Float)] = []
-        best.reserveCapacity(limit + 1)
+        let maxK = min(vocabSize - 3, max(limit, 32))
 
+        cacheLock.lock()
+        if cachedContext == key, cachedTopPredictions.count >= min(limit, vocabSize - 3) {
+            let hit = Array(cachedTopPredictions.prefix(limit))
+            cacheLock.unlock()
+            return hit
+        }
+        cacheLock.unlock()
+
+        var best: [(id: Int, lp: Float)] = []
+        best.reserveCapacity(maxK + 1)
         for id in 3 ..< vocabSize {
             let lp = probs[id]
-            if best.count < limit || lp > best[best.count - 1].lp {
+            if best.count < maxK || lp > best[best.count - 1].lp {
                 var idx = best.count
                 while idx > 0 && lp > best[idx - 1].lp {
                     idx -= 1
                 }
                 best.insert((id, lp), at: idx)
-                if best.count > limit { best.removeLast() }
+                if best.count > maxK { best.removeLast() }
             }
         }
-        return best.map { (word(forID: $0.id), $0.lp) }
+        let resolved = best.map { (word(forID: $0.id), $0.lp) }
+
+        cacheLock.lock()
+        if cachedContext == key, resolved.count > cachedTopPredictions.count {
+            cachedTopPredictions = resolved
+        }
+        cacheLock.unlock()
+        return Array(resolved.prefix(limit))
     }
 
     // MARK: CIFG LSTM forward pass

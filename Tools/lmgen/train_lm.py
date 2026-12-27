@@ -55,6 +55,7 @@ EOS_ID = 2
 
 WORD_RE = re.compile(r"[A-Za-z]+(?:['\u2019][A-Za-z]+)?")
 SENT_SPLIT_RE = re.compile(r"[.!?\n]+")
+TOM_MARY_RE = re.compile(r"\b(?:Tom|Mary)\b")
 
 # Proper contractions / pronouns that should preserve capitalization in display form.
 ALWAYS_CAP = {
@@ -122,7 +123,7 @@ def download_corpora(opensub_lines: int) -> list[list[str]]:
                 continue
             text = parts[2].replace("\u2019", "'")
             # Tatoeba has >500k synthetic sentences (~25%) starring "Tom" and "Mary".
-            if "Tom" in text or "Mary" in text:
+            if TOM_MARY_RE.search(text):
                 continue
             for seg in SENT_SPLIT_RE.split(text):
                 toks = WORD_RE.findall(seg)
