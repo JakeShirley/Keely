@@ -22,6 +22,7 @@ let package = Package(
             name: "TextEngine",
             resources: [
                 .copy("Resources/en_US.klx"),
+                .copy("Resources/en_US.klm"),
                 .copy("Resources/en_US.blocklist.txt"),
             ]
         ),

@@ -392,12 +392,13 @@ public final class InputController {
     private func commitWord(delimiter: String) {
         let word = composingWord
         let previous = TextContext.previousWord(document.contextBefore)
+        let contextWords = TextContext.previousWords(document.contextBefore)
         var final = word
         let wasAccepted = isAccepted(word)
         acceptedWord = nil
         lastAutocorrection = nil
         if !word.isEmpty, !wasAccepted, canAutocorrect, let engine, !rejected.contains(word.lowercased()) {
-            let result = engine.suggestions(for: composing, previousWord: previous, autocorrect: true)
+            let result = engine.suggestions(for: composing, previousWord: previous, contextWords: contextWords, autocorrect: true)
             if let correction = result.autocorrection, correction != word {
                 delete(word.count)
                 document.insertText(correction)
@@ -463,7 +464,8 @@ public final class InputController {
             }
             let sentenceStart = TextContext.isSentenceStart(before)
             let previous = TextContext.previousWord(before)
-            let predictions = engine.predictions(after: previous, sentenceStart: sentenceStart, limit: 3)
+            let contextWords = TextContext.previousWords(before)
+            let predictions = engine.predictions(after: previous, contextWords: contextWords, sentenceStart: sentenceStart, limit: 3)
             var slots: [SuggestionItem?] = [nil, nil, nil]
             let order = [1, 0, 2]
             for (i, p) in predictions.prefix(3).enumerated() { slots[order[i]] = SuggestionItem(p, kind: .prediction) }
@@ -475,8 +477,12 @@ public final class InputController {
         }
 
         let typed = composingWord
-        let result = engine.suggestions(for: composing, previousWord: TextContext.previousWord(document.contextBefore),
-                                        autocorrect: canAutocorrect && !isAccepted(typed) && !rejected.contains(typed.lowercased()))
+        let result = engine.suggestions(
+            for: composing,
+            previousWord: TextContext.previousWord(document.contextBefore),
+            contextWords: TextContext.previousWords(document.contextBefore),
+            autocorrect: canAutocorrect && !isAccepted(typed) && !rejected.contains(typed.lowercased())
+        )
         let center: SuggestionItem
         if let ac = result.autocorrection {
             center = SuggestionItem(ac, kind: .autocorrection)

@@ -8,8 +8,11 @@ public final class LexiconStore: @unchecked Sendable {
     public struct Resources: Sendable {
         public var lexicon: URL
         public var blocklist: URL?
-        public init(lexicon: URL, blocklist: URL?) {
-            self.lexicon = lexicon; self.blocklist = blocklist
+        public var languageModel: URL?
+        public init(lexicon: URL, blocklist: URL?, languageModel: URL? = nil) {
+            self.lexicon = lexicon
+            self.blocklist = blocklist
+            self.languageModel = languageModel
         }
     }
 
@@ -24,13 +27,23 @@ public final class LexiconStore: @unchecked Sendable {
     /// Bundled data shipped with TextEngine.
     public static func bundledResources(localeIdentifier: String = "en_US") -> Resources? {
         guard let lexicon = Bundle.module.url(forResource: localeIdentifier, withExtension: "klx") else { return nil }
-        return Resources(lexicon: lexicon,
-                         blocklist: Bundle.module.url(forResource: "\(localeIdentifier).blocklist", withExtension: "txt"))
+        return Resources(
+            lexicon: lexicon,
+            blocklist: Bundle.module.url(forResource: "\(localeIdentifier).blocklist", withExtension: "txt"),
+            languageModel: Bundle.module.url(forResource: localeIdentifier, withExtension: "klm")
+        )
     }
 
     /// Maps the lexicon. Cheap, but call off the main thread anyway.
     public func load() throws -> Lexicon {
         try Lexicon(contentsOf: resources.lexicon)
+    }
+
+    /// Maps the optional neural language model (`en_US.klm`), or returns nil
+    /// if the locale has no model or it fails to load.
+    public func loadLanguageModel() -> NeuralLanguageModel? {
+        guard let url = resources.languageModel else { return nil }
+        return try? NeuralLanguageModel(contentsOf: url)
     }
 
     public func loadBlocklist() -> Set<String> {

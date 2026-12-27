@@ -10,7 +10,12 @@ final class KeystrokeLatencyTests: XCTestCase {
         let personal = PersonalDictionary(fileURL: nil)
         let doc = InMemoryTextDocument()
         let controller = InputController(document: doc, personal: personal)
-        controller.engine = SuggestionEngine(lexicon: try store.load(), personal: personal, blocklist: store.loadBlocklist())
+        controller.engine = SuggestionEngine(
+            lexicon: try store.load(),
+            personal: personal,
+            blocklist: store.loadBlocklist(),
+            languageModel: store.loadLanguageModel()
+        )
         let text = "the quick brown fox jumps over the lazy dog see you at the coffee shop around noon can you send me the photos from last night "
         var samples: [Double] = []
         for _ in 0 ..< 3 {

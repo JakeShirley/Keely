@@ -67,3 +67,13 @@ This app includes data derived from the following sources.
    Changes: names split into words, filtered and ranked by population.
 
 4. GIF content is provided by GIPHY (Powered by GIPHY) when enabled.
+
+5. Neural language model training corpora (en_US.klm)
+   - Tatoeba English sentences (https://tatoeba.org/), licensed under
+     Creative Commons Attribution 2.0 France (CC BY 2.0 FR,
+     https://creativecommons.org/licenses/by/2.0/fr/).
+   - OPUS OpenSubtitles v2018 English corpus
+     (https://opus.nlpl.eu/OpenSubtitles-v2018.php), P. Lison & J. Tiedemann
+     (LREC 2016), sourced from http://www.opensubtitles.org/.
+   Changes: filtered, tokenized, and used to train a compact quantized CIFG
+   LSTM weight matrix (no source sentences are stored in the binary).

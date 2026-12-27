@@ -6,9 +6,13 @@ enum TestLexicon {
     static let store = LexiconStore(localeIdentifier: "en_US", resources: LexiconStore.bundledResources()!)
     static let lexicon: Lexicon = try! store.load()
     static let blocklist: Set<String> = store.loadBlocklist()
+    static let languageModel: NeuralLanguageModel? = store.loadLanguageModel()
 
-    static func engine(personal: PersonalDictionary = PersonalDictionary(fileURL: nil)) -> SuggestionEngine {
-        SuggestionEngine(lexicon: lexicon, personal: personal, blocklist: blocklist)
+    static func engine(
+        personal: PersonalDictionary = PersonalDictionary(fileURL: nil),
+        languageModel: NeuralLanguageModel? = nil
+    ) -> SuggestionEngine {
+        SuggestionEngine(lexicon: lexicon, personal: personal, blocklist: blocklist, languageModel: languageModel)
     }
 }
 
@@ -312,6 +316,42 @@ final class TextContextTests: XCTestCase {
         XCTAssertEqual(TextContext.wordDeletionLength("a\n"), 1)
         XCTAssertEqual(TextContext.deletionLength(words: 2, before: "one two three"), 9)
         XCTAssertEqual(TextContext.deletionLength(words: 9, before: "one two"), 7)
+    }
+
+    func testPreviousWordsStopsAtSentenceBoundary() {
+        XCTAssertEqual(TextContext.previousWords("I am on my "), ["I", "am", "on", "my"])
+        XCTAssertEqual(TextContext.previousWords("I am on my w"), ["I", "am", "on", "my"])
+        XCTAssertEqual(TextContext.previousWords("Hello. I am on my "), ["I", "am", "on", "my"])
+        XCTAssertEqual(TextContext.previousWords("Line one\nWell, I am "), ["Well", "I", "am"])
+        XCTAssertEqual(TextContext.previousWords("Done! "), [])
+        XCTAssertEqual(TextContext.previousWords("one two three four ", maxCount: 2), ["three", "four"])
+    }
+}
+
+final class NeuralLanguageModelTests: XCTestCase {
+    func testBundledModelLoadsAndPredictsMultiWordContext() throws {
+        let lm = try XCTUnwrap(TestLexicon.languageModel, "en_US.klm should be bundled")
+        XCTAssertEqual(lm.vocabSize, 12_000)
+        XCTAssertEqual(lm.embedDim, 96)
+        XCTAssertEqual(lm.hiddenDim, 512)
+        XCTAssertNotNil(lm.vocabID(for: "way"))
+        XCTAssertNotNil(lm.vocabID(for: "don't"))
+
+        let preds = lm.topPredictions(after: ["I", "am", "on", "my"], limit: 5).map(\.word)
+        XCTAssertEqual(preds.first, "way")
+
+        let engine = TestLexicon.engine(languageModel: lm)
+        let nextWords = engine.predictions(after: "my", contextWords: ["I", "am", "on", "my"], sentenceStart: false, limit: 3)
+        XCTAssertEqual(nextWords.first, "way")
+
+        // Multi-word context disambiguates a typo ("wsy" -> "way" instead of "say").
+        let res = engine.suggestions(for: keys("wsy"), previousWord: "my", contextWords: ["I", "am", "on", "my"])
+        XCTAssertEqual(res.autocorrection, "way")
+    }
+
+    func testRejectsCorruptModelData() {
+        XCTAssertThrowsError(try NeuralLanguageModel(data: Data([1, 2, 3]) as NSData))
+        XCTAssertThrowsError(try NeuralLanguageModel(data: Data(repeating: 0, count: 64) as NSData))
     }
 }
 

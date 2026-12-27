@@ -31,7 +31,7 @@ flowchart LR
 
 | Module | Responsibility | Key types |
 |---|---|---|
-| `TextEngine` | Dictionary format, autocorrect, predictions, learning, text context | `Lexicon`, `LexiconBuilder`, `LexiconStore`, `SuggestionEngine`, `PersonalDictionary`, `TextContext`, `TextDocument` |
+| `TextEngine` | Dictionary format, neural LM, autocorrect, predictions, learning, text context | `Lexicon`, `LexiconBuilder`, `LexiconStore`, `NeuralLanguageModel`, `SuggestionEngine`, `PersonalDictionary`, `TextContext`, `TextDocument` |
 | `KeyboardCore` | Layouts, geometry, input state machine, settings | `EnglishUSLayout`, `LayoutEngine`, `LayoutMetrics`, `InputController`, `KeyboardSettings`, `SettingsStore`, `LanguageRegistry`, `MemoryProbe` |
 | `Theming` | Palettes, built-in, glass and photo themes, light/dark slots | `KeyboardPalette`, `KeyboardTheme`, `ThemeStore` |
 | `EmojiKit` | Emoji data, search, suggestions, skin tones, recents, emoticons | `EmojiStore`, `SkinTone`, `EmojiRecents`, `Emoticons` |
@@ -77,15 +77,25 @@ in `KeyboardPalette` (`Theming/Theme.swift`) and key arrangement in
    - Substitution cost is the squared distance from the touch point to the candidate key's center.
    - Repeated letters, transpositions and apostrophes are cheap.
    - Vowel-for-vowel swaps are cheap too, since they're usually spelling mistakes ("seperate").
-   - Score = ln(frequency) − 1.5 × cost, plus up to 2 points for an unknown word's correction based on corpus, curated and learned pairs with the previous word.
+   - Score = ln(frequency) − 1.5 × cost, plus up to 2 points from previous-word bigrams and up to 3 points from the multi-word `NeuralLanguageModel` (`en_US.klm`), which rescores both corrections and completions without penalizing out-of-vocabulary words.
    - Likely continuations also get a direct check for a shared typing offset. If at least three nearby misses point mostly the same way, the engine charges once for the shift plus the remaining touch error. This can recover "pretty dhbby" → "pretty funny" outside the normal search budget.
    - Nearby place names (opt-in) get a frequency floor of ln ≈ 4.5–7, enough to beat rare words but not everyday ones (ln ≈ 8–11).
    - Unknown words are also read as two words: a missed space ("ofthe" → "of the") or a bottom-row letter that was really a sloppy space-bar tap ("thisnis" → "this is", costed by the touch's distance to the space bar). A split scores by its rarer half, plus a bonus when the pair is a known bigram, so it only wins when both halves are everyday words.
-   - Completions come from the prefix range. Predictions come from next-word pairs: hand-written chat pairs first, then corpus pairs, then pairs learned from your typing.
+   - Completions come from the prefix range. Predictions blend multi-word `NeuralLanguageModel` probabilities with user-learned pairs and curated/corpus bigrams.
 
-Typing never waits for the dictionary. The lexicon loads off the main thread,
-and until then keys, auto-cap, double-space period and every gesture work
-without it.
+Typing never waits for the dictionary. The lexicon and neural language model
+load off the main thread, and until then keys, auto-cap, double-space period
+and every gesture work without them.
+
+## Neural language model (KLM1)
+
+`TextEngine/Resources/en_US.klm` (~2.4 MB) is a Gboard-inspired single-layer
+Coupled Input-Forget Gate (CIFG) LSTM (12k vocabulary, 96-dim tied embeddings,
+512 hidden units) with symmetric per-row `int8` weights and `float32` scales.
+Like `en_US.klx`, it is trained offline (`Tools/lmgen/train_lm.py`, `make lm`)
+and memory-mapped with `.alwaysMapped`. Inference uses `Accelerate` (`vDSP`)
+with 64-row float tiling and runs **once per completed word**, caching the
+~48 KB log-probability vector so every mid-word keystroke is an `O(1)` lookup.
 
 ## Dictionary format (KLX1)
 
